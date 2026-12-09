@@ -86,7 +86,7 @@ func _option_card(id: String, full: bool) -> Control:
 	col.add_child(UIKit.label("TIER %d" % tier, "MutedLabel", 14, UIKit.tier_color(tier)))
 	col.add_child(UIKit.wrap_label(str(lex.get("name", id)), "HeaderLabel", 32))
 	col.add_child(UIKit.wrap_label(str(lex.get("desc", "")), "", 20, UIKit.TEXT))
-	col.add_child(UIKit.wrap_label("\"%s\"" % lex.get("flavor", ""), "MutedLabel", 16))
+	col.add_child(UIKit.wrap_label("\"%s\"" % lex.get("flavor", ""), "MutedLabel", 16, UIKit.FLAVOR))
 	col.add_child(UIKit.spacer())
 	var take := UIKit.button("TAKE", "ConfirmButton", 0, 22)
 	if full:

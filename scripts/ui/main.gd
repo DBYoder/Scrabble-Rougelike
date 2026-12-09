@@ -98,9 +98,10 @@ func _on_state_changed(state: int) -> void:
 func _build_toast() -> void:
 	var holder := CenterContainer.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	holder.offset_top = -250
-	holder.offset_bottom = -190
+	# Just under the top bar, clear of the buttons and the hand.
+	holder.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	holder.offset_top = 76
+	holder.offset_bottom = 136
 	add_child(holder)
 	_toast = UIKit.panel("DarkCard")
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE

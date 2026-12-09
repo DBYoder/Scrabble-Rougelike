@@ -117,7 +117,7 @@ func _item_card(item: Dictionary) -> Control:
 	col.add_child(UIKit.wrap_label(str(item["name"]), "HeaderLabel", 26))
 	col.add_child(UIKit.wrap_label(str(item["desc"]), "", 18, UIKit.TEXT))
 	if flavor != "":
-		var fl := UIKit.wrap_label(flavor, "MutedLabel", 15)
+		var fl := UIKit.wrap_label("\"%s\"" % flavor, "MutedLabel", 15, UIKit.FLAVOR)
 		col.add_child(fl)
 	col.add_child(UIKit.spacer())
 

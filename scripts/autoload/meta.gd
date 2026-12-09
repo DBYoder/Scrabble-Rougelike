@@ -8,6 +8,8 @@ signal changed
 
 const SAVE_PATH := "user://meta_progress.json"
 
+var save_path: String = SAVE_PATH
+
 const DEFAULTS := {
 	"highest_tier": 1,
 	"runs": 0,
@@ -36,9 +38,9 @@ func _ready() -> void:
 # ── Save / load ───────────────────────────────────────────────────────────────
 func load_data() -> void:
 	data = DEFAULTS.duplicate(true)
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not FileAccess.file_exists(save_path):
 		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 	if parsed is Dictionary:
 		var loaded: Dictionary = parsed
 		for key: String in loaded:
@@ -54,12 +56,19 @@ func load_data() -> void:
 
 
 func save() -> void:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f == null:
-		push_warning("[Meta] Could not write %s" % SAVE_PATH)
+		push_warning("[Meta] Could not write %s" % save_path)
 		return
 	f.store_string(JSON.stringify(data, "\t"))
 	f.close()
+	changed.emit()
+
+
+## Switches to another save file and loads it (tests use this to keep real progress untouched).
+func use_save_file(path: String) -> void:
+	save_path = path
+	load_data()
 	changed.emit()
 
 

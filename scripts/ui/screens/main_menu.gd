@@ -363,7 +363,8 @@ func _letter_cell(letter: String) -> Control:
 	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tex.custom_minimum_size = Vector2(40, 55)
 	col.add_child(tex)
-	var chips_text := "%d chips" % base if level == 0 else "%d+%d chips" % [base, level]
+	var unit := "chip" if base + level == 1 else "chips"
+	var chips_text := "%d %s" % [base, unit] if level == 0 else "%d+%d %s" % [base, level, unit]
 	col.add_child(UIKit.label(chips_text, "MutedLabel", 14, UIKit.GOLD if level > 0 else Color.TRANSPARENT,
 		HORIZONTAL_ALIGNMENT_CENTER))
 	var b := UIKit.button("%d F" % Meta.research_cost(letter), "PanelButton", 0, 15)
