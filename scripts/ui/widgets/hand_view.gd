@@ -1,0 +1,128 @@
+## The player's hand: a centred row of TileViews. Accepts tiles dragged back from the
+## board, and reorders when a hand tile is dropped onto another position.
+class_name HandView
+extends Control
+
+const SEPARATION := 10
+
+var _row: HBoxContainer
+var _views: Array[TileView] = []
+var _shown_ids: PackedInt64Array = PackedInt64Array()
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	custom_minimum_size.y = TileView.HAND_SIZE.y + 24
+	var center := CenterContainer.new()
+	UIKit.full_rect(center)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	_row = UIKit.hbox(SEPARATION)
+	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(_row)
+	# Deferred so a TileView is never freed while its own input or drop handler runs.
+	Game.hand_changed.connect(refresh, CONNECT_DEFERRED)
+	Game.hud_changed.connect(_refresh_states, CONNECT_DEFERRED)
+	refresh()
+
+
+## Rebuilds the row if the tiles changed; otherwise just updates highlight states.
+func refresh() -> void:
+	var ids := PackedInt64Array()
+	for t: Tile in Game.hand.tiles:
+		ids.append(t.id)
+	if ids == _shown_ids:
+		_refresh_states()
+		return
+	var previous := {}
+	for id in _shown_ids:
+		previous[id] = true
+	_shown_ids = ids
+	UIKit.clear(_row)
+	_views.clear()
+	var delay := 0.0
+	for t: Tile in Game.hand.tiles:
+		var tv := TileView.new()
+		tv.setup(t, Game.display_chips(t.letter))
+		tv.drop_target = self
+		tv.clicked.connect(_on_tile_clicked)
+		_row.add_child(tv)
+		_views.append(tv)
+		if not previous.has(t.id):
+			_pop_in(tv, delay)
+			delay += 0.04
+	_refresh_states()
+
+
+func _refresh_states() -> void:
+	for tv: TileView in _views:
+		if not is_instance_valid(tv):
+			continue
+		var t := tv.tile
+		tv.chips = Game.display_chips(t.letter)
+		tv.selected = Game.selected_tile == t
+		tv.marked = Game.redraw_selection.has(t)
+		tv.featured = Game.run.has_lexicon("glossary") and t.letter == Game.run.featured_letter
+		tv.locked = Game.board.rare_locked and GameData.is_rare(t.letter)
+		tv.queue_redraw()
+
+
+func _pop_in(tv: TileView, delay: float) -> void:
+	tv.scale = Vector2(0.5, 0.5)
+	tv.modulate.a = 0.0
+	var tw := tv.create_tween().set_parallel(true)
+	tw.tween_property(tv, "scale", Vector2.ONE, 0.22).set_delay(delay) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(tv, "modulate:a", 1.0, 0.15).set_delay(delay)
+
+
+func _on_tile_clicked(tile: Tile) -> void:
+	Game.select_tile(tile)
+
+
+# ── Drops ─────────────────────────────────────────────────────────────────────
+## Index in the hand where a drop at global x would land.
+func _index_at(global_x: float, dragged: Tile) -> int:
+	var index := 0
+	for tv: TileView in _views:
+		if tv.tile == dragged:
+			continue
+		if global_x > tv.global_position.x + tv.size.x / 2.0:
+			index += 1
+	return index
+
+
+func _accepts(data: Variant) -> bool:
+	if not (data is Dictionary) or not (data as Dictionary).has("tile"):
+		return false
+	var d := data as Dictionary
+	if d["type"] == "board_tile":
+		return Game.lifted_tile == d["tile"]
+	return d["type"] == "hand_tile" and Game.hand.has(d["tile"])
+
+
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	return _accepts(data)
+
+
+func _drop_data(at_position: Vector2, data: Variant) -> void:
+	_handle_drop(get_global_transform() * at_position, data)
+
+
+func can_drop_on_tile(_tv: TileView, _at_position: Vector2, data: Variant) -> bool:
+	return _accepts(data)
+
+
+func drop_on_tile(tv: TileView, at_position: Vector2, data: Variant) -> void:
+	_handle_drop(tv.get_global_transform() * at_position, data)
+
+
+func _handle_drop(global_pos: Vector2, data: Variant) -> void:
+	var d := data as Dictionary
+	var tile: Tile = d["tile"]
+	var index := _index_at(global_pos.x, tile)
+	if d["type"] == "board_tile":
+		Game.return_lifted_to_hand(tile)
+		Game.reorder_hand(tile, index)
+	else:
+		Game.reorder_hand(tile, index)
