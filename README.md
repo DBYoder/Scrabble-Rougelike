@@ -21,6 +21,18 @@ The first launch imports the art and audio. This takes a few seconds.
 `export_presets.cfg` has Windows and Linux presets. The word list is a plain `.txt`
 file, which Godot does not pack by default, so both presets list `data/*.txt` under
 *Resources → Filters to export non-resource files*. Keep that filter if you add presets.
+The presets also leave out `tests/` and pack everything into a single executable.
+
+From the command line (with the 4.4.1 export templates installed):
+
+```bash
+godot --headless --path . --export-release "Windows Desktop" build/windows/CrosswordRoguelike.exe
+```
+
+The Windows preset has *Application → Modify Resources* turned off, so it exports
+without `rcedit`; the .exe then has Godot's default icon. To give it the game's icon,
+install rcedit, set its path in *Editor Settings → Export → Windows*, and turn that
+option back on.
 
 ## Testing
 
