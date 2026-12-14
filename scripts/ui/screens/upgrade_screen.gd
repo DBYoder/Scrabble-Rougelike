@@ -27,8 +27,9 @@ func _ready() -> void:
 	var starter := Game.run.is_starter_pick
 	col.add_child(UIKit.label("CHOOSE YOUR FIRST LEXICON" if starter else "CHOOSE A LEXICON", "TitleLabel", 54,
 		Color.TRANSPARENT, HORIZONTAL_ALIGNMENT_CENTER))
-	col.add_child(UIKit.label("Lexicons stay with you for the whole run and change how words score.",
-		"SubLabel", 20, Color.TRANSPARENT, HORIZONTAL_ALIGNMENT_CENTER))
+	if starter:
+		col.add_child(UIKit.label("Lexicons stay for the whole run. Blue adds chips, red adds Mult.",
+			"SubLabel", 20, Color.TRANSPARENT, HORIZONTAL_ALIGNMENT_CENTER))
 	_full_note = UIKit.label("Your Lexicon slots are full. Sell one below to make room, or skip.", "StatLabel", 18,
 		UIKit.FAIL, HORIZONTAL_ALIGNMENT_CENTER)
 	col.add_child(_full_note)
@@ -79,14 +80,15 @@ func _option_card(id: String, full: bool) -> Control:
 	var tier := int(lex.get("tier", 1))
 	var card := UIKit.panel()
 	card.add_theme_stylebox_override("panel", UIKit.box(UIKit.CARD, 14, 3, UIKit.tier_color(tier), 20))
-	card.custom_minimum_size = Vector2(330, 380)
+	card.custom_minimum_size = Vector2(300, 330)
 	card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.tooltip_text = LexiconCard.tooltip_for(id)
 	var col := UIKit.vbox(12)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(col)
 	col.add_child(UIKit.label("TIER %d" % tier, "MutedLabel", 14, UIKit.tier_color(tier)))
 	col.add_child(UIKit.wrap_label(str(lex.get("name", id)), "HeaderLabel", 32))
-	col.add_child(UIKit.wrap_label(str(lex.get("desc", "")), "", 20, UIKit.TEXT))
-	col.add_child(UIKit.wrap_label("\"%s\"" % lex.get("flavor", ""), "MutedLabel", 16, UIKit.FLAVOR))
+	col.add_child(LexiconCard.effect_block(id))
 	col.add_child(UIKit.spacer())
 	var take := UIKit.button("TAKE", "ConfirmButton", 0, 22)
 	if full:

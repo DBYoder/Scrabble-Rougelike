@@ -1,10 +1,11 @@
-## In-round screen: HUD, round score, ink status and live preview on the left, the board
-## and hand in the middle, Lexicons and the Exam rule on the right.
+## In-round screen: the score card, ink gauge and this round's words on the left, the
+## board and hand in the middle, Lexicons and the Exam rule on the right. Numbers and
+## icons carry the information; the sentences behind them are in tooltips.
 ## Keys: Enter = play word (or confirm reshuffle), Esc = recall tiles / cancel reshuffle.
 class_name GameScreen
 extends Control
 
-const LEFT_WIDTH := 330
+const LEFT_WIDTH := 300
 const RIGHT_WIDTH := 280
 
 var _board: BoardView
@@ -13,12 +14,17 @@ var _score_title: Label
 var _score_label: Label
 var _target_label: Label
 var _progress: ProgressBar
-var _plays_label: Label
-var _reshuffle_label: Label
-var _ink_speed_label: Label
-var _ink_count_label: RichTextLabel
-var _ink_rule_label: Label
-var _preview: RichTextLabel
+var _plays_pips: Pips
+var _swap_pips: Pips
+var _ink_card: PanelContainer
+var _ink_when: Label
+var _ink_pips: Pips
+var _seal_box: HBoxContainer
+var _seal_count: Label
+var _seal_pill_slot: HBoxContainer
+var _seal_pill_text: String = ""
+var _open_count: Label
+var _round_rows: VBoxContainer
 var _play_btn: Button
 var _recall_btn: Button
 var _reshuffle_btn: Button
@@ -30,6 +36,7 @@ var _note_is_error: bool = false
 var _note_timer: Timer
 var _lex_header: Label
 var _lex_list: VBoxContainer
+var _lex_cards: Dictionary = {}         ## Lexicon id -> LexiconCard
 var _shown_lexicons: Array[String] = []
 var _exam_card: PanelContainer
 var _exam_name: Label
@@ -77,72 +84,101 @@ func refresh() -> void:
 
 # ── Layout ────────────────────────────────────────────────────────────────────
 func _build_left() -> Control:
-	var col := UIKit.vbox(14)
+	var col := UIKit.vbox(12)
 	col.custom_minimum_size.x = LEFT_WIDTH
 
+	# Score: the projected total against the target, then plays and reshuffles as pips.
 	var score_card := UIKit.panel("Card")
-	var sc := UIKit.vbox(4)
+	var sc := UIKit.vbox(6)
 	score_card.add_child(sc)
-	_score_title = UIKit.label("ROUND SCORE", "MutedLabel", 16, UIKit.TEXT_2)
-	sc.add_child(_score_title)
+	var title_row := UIKit.hbox(8)
+	_score_title = UIKit.label("ROUND SCORE", "MutedLabel", 15, UIKit.TEXT_2)
+	_score_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(_score_title)
+	_target_label = UIKit.label("", "MutedLabel", 15, UIKit.TEXT_2)
+	title_row.add_child(_target_label)
+	sc.add_child(title_row)
 	_score_label = UIKit.label("0", "TitleLabel", 58, UIKit.GOLD)
 	sc.add_child(_score_label)
-	_target_label = UIKit.label("", "SubLabel", 20)
-	sc.add_child(_target_label)
 	_progress = ProgressBar.new()
 	_progress.show_percentage = false
-	_progress.custom_minimum_size.y = 14
+	_progress.custom_minimum_size.y = 12
 	_progress.max_value = 1.0
 	_progress.step = 0.0
 	sc.add_child(_progress)
+	sc.add_child(UIKit.gap(2))
+	var res := UIKit.hbox(8)
+	res.add_child(_small_caps("PLAYS"))
+	_plays_pips = Pips.make("tile", 21, UIKit.TILE_FACE)
+	res.add_child(_plays_pips)
+	res.add_child(UIKit.spacer(false))
+	res.add_child(_small_caps("SWAPS"))
+	_swap_pips = Pips.make("dot", 17, UIKit.BTN_NEUTRAL.lightened(0.4))
+	res.add_child(_swap_pips)
+	sc.add_child(res)
 	col.add_child(score_card)
 
-	var stats := UIKit.panel("DarkCard")
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 6)
-	stats.add_child(grid)
-	var plays_title := UIKit.label("Plays left", "SubLabel")
-	plays_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_child(plays_title)
-	_plays_label = UIKit.label("", "StatLabel", 22)
-	grid.add_child(_plays_label)
-	grid.add_child(UIKit.label("Reshuffles", "SubLabel"))
-	_reshuffle_label = UIKit.label("", "StatLabel", 22)
-	grid.add_child(_reshuffle_label)
-	col.add_child(stats)
+	# Ink: a countdown of drops to the next spread, then sealed and open blots with what
+	# touching them does to a word. The rules are in the tooltip.
+	_ink_card = UIKit.panel("DarkCard")
+	var ic := UIKit.vbox(10)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ink_card.add_child(ic)
+	var head := UIKit.hbox(8)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(_small_caps("INK", 15))
+	head.add_child(UIKit.spacer(false))
+	_ink_when = UIKit.label("NEXT PLAY", "StatLabel", 14, UIKit.ORANGE)
+	_ink_when.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_ink_when)
+	_ink_pips = Pips.make("drop", 20, UIKit.INK_GLYPH)
+	head.add_child(_ink_pips)
+	ic.add_child(head)
+	var counts := UIKit.hbox(8)
+	counts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_seal_box = UIKit.hbox(7)
+	_seal_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_seal_box.add_child(Glyph.make("seal", 22, UIKit.WAX))
+	_seal_count = UIKit.label("0", "StatLabel", 22)
+	_seal_box.add_child(_seal_count)
+	_seal_pill_slot = UIKit.hbox(0)
+	_seal_pill_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_seal_box.add_child(_seal_pill_slot)
+	counts.add_child(_seal_box)
+	counts.add_child(UIKit.spacer(false))
+	var open_box := UIKit.hbox(7)
+	open_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	open_box.add_child(Glyph.make("drop", 22, UIKit.INK_GLYPH))
+	_open_count = UIKit.label("0", "StatLabel", 22)
+	open_box.add_child(_open_count)
+	open_box.add_child(UIKit.pill("×½", "smudge", 15))
+	counts.add_child(open_box)
+	ic.add_child(counts)
+	col.add_child(_ink_card)
 
-	var ink_card := UIKit.panel("DarkCard")
-	var ic := UIKit.vbox(4)
-	ink_card.add_child(ic)
-	ic.add_child(UIKit.label("INK", "MutedLabel", 16, UIKit.TEXT_2))
-	_ink_speed_label = UIKit.wrap_label("", "StatLabel", 18)
-	ic.add_child(_ink_speed_label)
-	_ink_count_label = RichTextLabel.new()
-	_ink_count_label.bbcode_enabled = true
-	_ink_count_label.fit_content = true
-	_ink_count_label.scroll_active = false
-	_ink_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ink_count_label.add_theme_font_size_override("normal_font_size", 18)
-	ic.add_child(_ink_count_label)
-	_ink_rule_label = UIKit.wrap_label("", "MutedLabel", 15)
-	ic.add_child(_ink_rule_label)
-	col.add_child(ink_card)
-
-	var preview_panel := UIKit.panel("Sidebar")
-	preview_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# This round's words, one line each: word, ink marks, chips × mult, score.
+	var list_panel := UIKit.panel("Sidebar")
+	list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var pc := UIKit.vbox(8)
-	preview_panel.add_child(pc)
-	pc.add_child(UIKit.label("THIS ROUND", "StatLabel", 18, UIKit.TEXT_2))
-	_preview = RichTextLabel.new()
-	_preview.bbcode_enabled = true
-	_preview.scroll_active = true
-	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_preview.mouse_filter = Control.MOUSE_FILTER_PASS
-	pc.add_child(_preview)
-	col.add_child(preview_panel)
+	list_panel.add_child(pc)
+	pc.add_child(_small_caps("THIS ROUND", 15))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_round_rows = UIKit.vbox(5)
+	_round_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_round_rows)
+	pc.add_child(scroll)
+	col.add_child(list_panel)
 	return col
+
+
+func _small_caps(text: String, font_size: int = 13) -> Label:
+	var l := UIKit.label(text, "MutedLabel", font_size, UIKit.TEXT_2)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return l
+
+
 
 
 func _build_center() -> Control:
@@ -213,6 +249,7 @@ func _build_right() -> Control:
 	return col
 
 
+
 # ── Refresh ───────────────────────────────────────────────────────────────────
 func _update() -> void:
 	var run := Game.run
@@ -223,14 +260,16 @@ func _update() -> void:
 	var result: Scorer.Result = outcome["result"]
 	var target := run.current_target()
 	var projected := run.score + result.total
-	_score_title.text = "PROJECTED SCORE" if result.total > 0 else "ROUND SCORE"
+	_score_title.text = "PROJECTED" if result.total > 0 else "ROUND SCORE"
 	_score_label.text = UIKit.format_number(projected)
 	_score_label.add_theme_color_override("font_color", UIKit.PASS if projected >= target else UIKit.GOLD)
-	_target_label.text = "Target  %s" % UIKit.format_number(target)
+	_target_label.text = "TARGET  %s" % UIKit.format_number(target)
 	_progress.value = clampf(float(projected) / maxf(1.0, float(target)), 0.0, 1.0)
-	_plays_label.text = "%d / %d" % [hand.plays_remaining, GameData.MAX_WORD_PLAYS]
-	_reshuffle_label.text = str(hand.redraws_remaining)
-	_preview.text = _preview_bbcode(outcome)
+	_plays_pips.set_values(hand.plays_remaining, GameData.MAX_WORD_PLAYS)
+	_plays_pips.tooltip_text = "Plays left this round: %d of %d" % [hand.plays_remaining, GameData.MAX_WORD_PLAYS]
+	_swap_pips.set_values(hand.redraws_remaining, GameData.BASE_REDRAWS + run.bonus_redraws)
+	_swap_pips.tooltip_text = "Reshuffles left this round: %d" % hand.redraws_remaining
+	_fill_round_rows(outcome)
 	_update_ink(outcome["ink"])
 
 	var has_turn := Game.board.has_turn_tiles()
@@ -247,21 +286,26 @@ func _update() -> void:
 		_reshuffle_btn.text = "RESHUFFLE (%d)" % hand.redraws_remaining
 		_reshuffle_btn.disabled = not interact or hand.redraws_remaining < Game.redraw_cost()
 
+	# The hint line speaks only when there's something to say: a game message, the
+	# step you're in the middle of, or (in a run's first round) how the controls work.
+	var first_round := run.ante == 1 and run.blind == 0
 	_hint.remove_theme_color_override("font_color")
 	if _note != "":
 		_hint.text = _note
 		_hint.add_theme_color_override("font_color", UIKit.FAIL if _note_is_error else UIKit.PASS)
 	elif Game.redraw_mode:
 		var cost := Game.redraw_cost()
-		_hint.text = "Click the tiles to swap out, then press SWAP. Costs %d reshuffle%s." % [cost, "" if cost == 1 else "s"]
+		_hint.text = "Pick tiles to swap, then press SWAP (costs %d)." % cost
 	elif Game.selected_tile != null:
-		_hint.text = "Click a highlighted square to place %s.  Click the tile again to deselect." % Game.selected_tile.display()
-	elif not Game.board.has_any_tile():
-		_hint.text = "Drag tiles onto the board (or click a tile, then a square). The first word must cover the centre star."
+		_hint.text = "Click a square to place %s." % Game.selected_tile.display()
+	elif first_round and not Game.board.has_any_tile():
+		_hint.text = "Drag tiles onto the board. The first word covers the star."
+	elif first_round and has_turn:
+		_hint.text = "Right-click a blue tile to take it back. Hover anything for details."
 	else:
-		_hint.text = "Drag or click to place.  Right-click a blue tile to recall it.  Drag tiles in your hand to reorder."
+		_hint.text = ""
 
-	_refresh_lexicons()
+	_refresh_lexicons(result)
 	var boss := run.boss_modifier()
 	_exam_card.visible = boss != GameData.Boss.NONE
 	_exam_name.text = GameData.boss_name(boss)
@@ -269,78 +313,126 @@ func _update() -> void:
 
 
 func _update_ink(ink: Dictionary) -> void:
+	var run := Game.run
 	var due := Game.spreads_after_next_play()
-	if due:
-		_ink_speed_label.text = "Spreads after your next play"
-	else:
-		_ink_speed_label.text = "Spreads after %d more plays" % Game.ink_countdown
-	_ink_speed_label.add_theme_color_override("font_color", UIKit.ORANGE if due else UIKit.TEXT)
+	var total := maxi(run.ink_interval(), Game.ink_countdown)
+	_ink_pips.set_values(Game.ink_countdown, total, UIKit.ORANGE if due else UIKit.INK_GLYPH)
+	_ink_when.visible = due
 	var summary := Game.ink_summary(ink)
-	var indelible := Game.run.boss_modifier() == GameData.Boss.INDELIBLE
+	_seal_count.text = str(summary["sealed"])
+	_open_count.text = str(summary["open"])
+	var indelible := run.boss_modifier() == GameData.Boss.INDELIBLE
+	_seal_box.visible = not indelible
+	var seal := "×" + Scorer.fmt_factor(GameData.INK_BLOTTER_MULT if run.has_lexicon("blotter") else GameData.INK_SEAL_MULT)
+	if seal != _seal_pill_text:
+		_seal_pill_text = seal
+		UIKit.clear(_seal_pill_slot)
+		_seal_pill_slot.add_child(UIKit.pill(seal, "seal", 15))
+
+	var speed := run.ink_speed()
+	var when := "after your next play" if due else "after %d more plays" % Game.ink_countdown
+	var lines := PackedStringArray()
+	lines.append("The ink spreads %s." % when)
+	lines.append("Each blot creeps %d square%s toward the centre %s. Tiles block it." % [
+		speed, "" if speed == 1 else "s", Game.ink_cadence_text()])
 	if indelible:
-		_ink_count_label.text = "[color=#%s]%d blot%s[/color]" % [UIKit.FAIL.to_html(false),
-			summary["open"], "" if int(summary["open"]) == 1 else "s"]
-		_ink_rule_label.text = "Indelible: ink can't be sealed. Words touching it score ×½."
-		return
-	_ink_count_label.text = "[color=#%s]Sealed %d[/color]   ·   [color=#%s]Open %d[/color]" % [
-		UIKit.PASS.to_html(false), summary["sealed"], UIKit.FAIL.to_html(false), summary["open"]]
-	var seal := Scorer.fmt_factor(GameData.INK_BLOTTER_MULT if Game.run.has_lexicon("blotter") else GameData.INK_SEAL_MULT)
-	var speed := Game.run.ink_speed()
-	_ink_rule_label.text = ("Each blot creeps %d square%s toward the centre %s; tiles block it. " % [
-		speed, "" if speed == 1 else "s", Game.ink_cadence_text()]) + \
-		"Wall a blot in to seal it. Words touching sealed ink score ×%s, open ink ×½." % seal
+		lines.append("Indelible: ink can't be sealed. Words touching it score ×½.")
+	else:
+		lines.append("Wall a blot in to seal it. Words touching a sealed blot score %s Mult." % seal)
+		lines.append("Words touching an open blot are smudged: ×½ Mult.")
+	lines.append("\nSealed: %d    Open: %d" % [summary["sealed"], summary["open"]])
+	_ink_card.tooltip_text = "\n".join(lines)
 
 
-func _refresh_lexicons() -> void:
+## Lexicon cards, lit while their effect is part of the score preview.
+func _refresh_lexicons(result: Scorer.Result) -> void:
 	var run := Game.run
 	_lex_header.text = "LEXICONS  %d / %d" % [run.lexicons.size(), run.max_lexicons]
-	if run.lexicons == _shown_lexicons:
-		return
-	_shown_lexicons = run.lexicons.duplicate()
-	UIKit.clear(_lex_list)
-	if run.lexicons.is_empty():
-		_lex_list.add_child(UIKit.wrap_label("No Lexicons yet. Buy them in the Shop after each round.",
-			"MutedLabel", 15))
-	for id: String in run.lexicons:
-		var card := LexiconCard.new()
-		card.setup(id, true, 14)
-		_lex_list.add_child(card)
+	if run.lexicons != _shown_lexicons:
+		_shown_lexicons = run.lexicons.duplicate()
+		UIKit.clear(_lex_list)
+		_lex_cards.clear()
+		if run.lexicons.is_empty():
+			_lex_list.add_child(UIKit.wrap_label("None yet. Buy them in the Shop.", "MutedLabel", 15))
+		for id: String in run.lexicons:
+			var card := LexiconCard.new()
+			card.setup(id)
+			_lex_list.add_child(card)
+			_lex_cards[id] = card
+	var active := {}
+	for ws: Scorer.WordScore in result.words:
+		for id: String in ws.effects:
+			active[id] = true
+	for id: String in _lex_cards:
+		(_lex_cards[id] as LexiconCard).set_active(active.has(id))
 
 
-func _preview_bbcode(outcome: Dictionary) -> String:
+# ── This round's words ────────────────────────────────────────────────────────
+func _fill_round_rows(outcome: Dictionary) -> void:
 	var result: Scorer.Result = outcome["result"]
 	var invalid: Array = outcome["invalid"]
 	var extended: Dictionary = outcome["extended"]
-	var pass_hex := UIKit.PASS.to_html(false)
-	var fail_hex := UIKit.FAIL.to_html(false)
-	var muted_hex := UIKit.MUTED.to_html(false)
-	var gold_hex := UIKit.GOLD.to_html(false)
-	var lines := PackedStringArray()
+	UIKit.clear(_round_rows)
 	for ws: Scorer.WordScore in result.words:
-		var tag := ""
-		if extended.has(ws.word.key()):
-			tag = "  [color=#%s](earlier play)[/color]" % muted_hex
-		lines.append("[b][color=#%s]%s[/color][/b]%s" % [pass_hex, ws.text.to_upper(), tag])
-		lines.append("    %d × %.1f = [color=#%s][b]%s[/b][/color]" % [ws.chips, ws.mult, gold_hex,
-			UIKit.format_number(ws.score)])
-		for b: String in ws.bonuses:
-			lines.append("    [color=#%s][font_size=15]%s[/font_size][/color]" % [muted_hex, b])
+		_round_rows.add_child(_word_row(ws, extended.has(ws.word.key())))
 	for w: Word in invalid:
-		var reason := "not in the dictionary"
-		if WordList.is_valid(w.text):
-			var boss := Game.run.boss_modifier()
-			if boss == GameData.Boss.NO_SHORT_WORDS:
-				reason = "too short for this Exam"
-			elif boss == GameData.Boss.RARE_TILES_LOCKED:
-				reason = "rare letters don't count"
-			else:
-				reason = "doesn't count"
-		lines.append("[color=#%s]%s[/color]  [color=#%s]%s[/color]" % [fail_hex, w.text.to_upper(), muted_hex, reason])
-	if lines.is_empty():
-		return "[color=#%s]Place tiles to see how the round will score. Words are scored when the round ends, chips × mult.[/color]" % muted_hex
-	# The total goes first: a bigger board means a longer word list, and the list scrolls.
-	var total := "[b]Round total: [color=#%s]%s[/color][/b]\n" % [gold_hex, UIKit.format_number(result.total)]
-	return total + "\n".join(lines)
+		_round_rows.add_child(_invalid_row(w))
+	if _round_rows.get_child_count() == 0:
+		_round_rows.add_child(UIKit.wrap_label("Place tiles to preview the score.", "MutedLabel", 15))
+
+
+func _word_row(ws: Scorer.WordScore, earlier: bool) -> Control:
+	var row := UIKit.hbox(6)
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	var word := UIKit.label(ws.text.to_upper(), "StatLabel", 17, UIKit.MUTED if earlier else UIKit.PASS)
+	row.add_child(word)
+	for i in mini(ws.seals, 3):
+		row.add_child(Glyph.make("seal", 15, UIKit.WAX))
+	if ws.smudged:
+		row.add_child(Glyph.make("drop", 16, UIKit.INK_GLYPH))
+	row.add_child(UIKit.spacer(false))
+	var chips := UIKit.label(str(ws.chips), "StatLabel", 14, UIKit.CHIPS)
+	chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(chips)
+	var times := UIKit.label("×", "MutedLabel", 13)
+	times.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(times)
+	var mult := UIKit.label(UIKit.fmt_mult(ws.mult), "StatLabel", 14, UIKit.MULT)
+	mult.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(mult)
+	var score := UIKit.label(UIKit.format_number(ws.score), "StatLabel", 18, UIKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	score.custom_minimum_size.x = 56
+	row.add_child(score)
+
+	var tip := PackedStringArray()
+	tip.append("%s: %d chips × %s Mult = %s" % [ws.text.to_upper(), ws.chips, UIKit.fmt_mult(ws.mult),
+		UIKit.format_number(ws.score)])
+	if earlier:
+		tip.append("From an earlier play. It still scores now that it's been extended.")
+	if not ws.bonuses.is_empty():
+		tip.append("")
+		tip.append_array(PackedStringArray(ws.bonuses))
+	row.tooltip_text = "\n".join(tip)
+	return row
+
+
+func _invalid_row(w: Word) -> Control:
+	var row := UIKit.hbox(6)
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.add_child(UIKit.label(w.text.to_upper(), "StatLabel", 17, UIKit.FAIL))
+	row.add_child(UIKit.spacer(false))
+	row.add_child(UIKit.label("—", "StatLabel", 16, UIKit.FAIL))
+	var reason := "Not in the dictionary."
+	if WordList.is_valid(w.text):
+		var boss := Game.run.boss_modifier()
+		if boss == GameData.Boss.NO_SHORT_WORDS:
+			reason = "Too short for this Exam."
+		elif boss == GameData.Boss.RARE_TILES_LOCKED:
+			reason = "Rare letters don't count in this Exam."
+		else:
+			reason = "Doesn't count."
+	row.tooltip_text = "%s: %s" % [w.text.to_upper(), reason]
+	return row
 
 
 ## Game messages ("Played CAT", "Not in the dictionary: ...") replace the hint for a moment.

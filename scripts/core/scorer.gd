@@ -18,10 +18,18 @@ class WordScore:
 	var mult: float = 1.0
 	var score: int = 0
 	var letter_chips: Array[int] = []   ## per-letter base chips, for display
-	var bonuses: Array[String] = []
+	var bonuses: Array[String] = []     ## "Isogram +2×", one per bonus, for text
+	## The same bonuses for drawing: {"kind", "label", "value"}. kind is "dl", "tl", "dw",
+	## "tw" (bonus squares), "chips", "mult" (added Mult), "xmult" (multiplied Mult),
+	## "seal" or "smudge" (ink).
+	var parts: Array[Dictionary] = []
 	var effects: Array[String] = []     ## Lexicon ids that fired
 	var smudged: bool = false           ## touches a blot that can still spread
 	var seals: int = 0                  ## sealed blots it touches
+
+	func bonus(kind: String, label: String, value: String) -> void:
+		bonuses.append("%s %s" % [label, value])
+		parts.append({"kind": kind, "label": label, "value": value})
 
 	func add_effect(id: String) -> void:
 		if not effects.has(id):
@@ -94,10 +102,10 @@ static func score_words(words: Array[Word], board_words: Array[Word], board: Boa
 			var mod := board.modifier_at(c)
 			if mod == GameData.Cell.DOUBLE_LETTER:
 				tc *= 2
-				ws.bonuses.append("DL '%s' ×2" % up)
+				ws.bonus("dl", "DL '%s'" % up, "×2")
 			elif mod == GameData.Cell.TRIPLE_LETTER:
 				tc *= 3
-				ws.bonuses.append("TL '%s' ×3" % up)
+				ws.bonus("tl", "TL '%s'" % up, "×3")
 			elif mod == GameData.Cell.DOUBLE_WORD:
 				cell_word_mult *= 2
 			elif mod == GameData.Cell.TRIPLE_WORD:
@@ -105,63 +113,63 @@ static func score_words(words: Array[Word], board_words: Array[Word], board: Boa
 
 			if lex.has("confluence") and boss != GameData.Boss.NO_INTERSECTIONS and cross_cells.has(c):
 				tc *= 2
-				ws.bonuses.append("Intersect '%s' ×2" % up)
+				ws.bonus("chips", "Intersect '%s'" % up, "×2")
 				ws.add_effect("confluence")
 			if rarest != "" and tile.letter == rarest:
 				tc *= 4
-				ws.bonuses.append("Hapax '%s' ×4" % up)
+				ws.bonus("chips", "Hapax '%s'" % up, "×4")
 				ws.add_effect("hapax")
 			if featured != "" and tile.letter == featured:
 				tc *= 2
-				ws.bonuses.append("Glossary '%s' ×2" % up)
+				ws.bonus("chips", "Glossary '%s'" % up, "×2")
 				ws.add_effect("glossary")
 			if boss == GameData.Boss.VOWELS_WORTH_ZERO and GameData.is_vowel(tile.letter):
 				tc = 0
 			chips += tc
 
 		if cell_word_mult > 1:
-			ws.bonuses.append("Word square ×%d" % cell_word_mult)
+			ws.bonus("tw" if cell_word_mult % 3 == 0 else "dw", "Word square", "×%d" % cell_word_mult)
 
 		var crossings := _crossing_count(w, board_words)
 
 		if lex.has("verbosity"):
 			chips += 5 * n
-			ws.bonuses.append("Verbosity +%d" % (5 * n))
+			ws.bonus("chips", "Verbosity", "+%d" % (5 * n))
 			ws.add_effect("verbosity")
 		if lex.has("acrostic") and not w.cells.is_empty():
 			if board.is_open_edge(w.cells[0]) or board.is_open_edge(w.cells[w.cells.size() - 1]):
 				chips += 25
-				ws.bonuses.append("Acrostic +25")
+				ws.bonus("chips", "Acrostic", "+25")
 				ws.add_effect("acrostic")
 		if pangram:
 			chips += 50
-			ws.bonuses.append("Pangram +50")
+			ws.bonus("chips", "Pangram", "+50")
 			ws.add_effect("pangram")
 		if lex.has("sesquipedalian") and n >= 9:
 			chips += 25
-			ws.bonuses.append("Sesquipedalian +25")
+			ws.bonus("chips", "Sesquipedalian", "+25")
 			ws.add_effect("sesquipedalian")
 		if chiasmus:
 			chips += 20
-			ws.bonuses.append("Chiasmus +20")
+			ws.bonus("chips", "Chiasmus", "+20")
 			ws.add_effect("chiasmus")
 		if lex.has("appendage") and n <= 3 and crossings > 0:
 			chips += 30
-			ws.bonuses.append("Appendage +30")
+			ws.bonus("chips", "Appendage", "+30")
 			ws.add_effect("appendage")
 		if couplet_lengths.has(n):
 			chips += 25
-			ws.bonuses.append("Couplet +25")
+			ws.bonus("chips", "Couplet", "+25")
 			ws.add_effect("couplet")
 		if lex.has("compendium"):
 			var comp := 10 * lex.size()
 			chips += comp
-			ws.bonuses.append("Compendium +%d" % comp)
+			ws.bonus("chips", "Compendium", "+%d" % comp)
 			ws.add_effect("compendium")
 		if lex.has("redaction") and sealed_total > 0:
 			var red := GameData.INK_REDACTION_CHIPS * sealed_total
 			chips += red
-			ws.bonuses.append("Redaction +%d" % red)
+			ws.bonus("chips", "Redaction", "+%d" % red)
 			ws.add_effect("redaction")
 
 		ws.chips = chips
@@ -171,59 +179,59 @@ static func score_words(words: Array[Word], board_words: Array[Word], board: Boa
 		if lex.has("polysyllabic"):
 			if n >= 5:
 				mult += 0.5
-				ws.bonuses.append("5+ letters +0.5×")
+				ws.bonus("mult", "5+ letters", "+0.5×")
 			if n >= 7:
 				mult += 1.0
-				ws.bonuses.append("7+ letters +1.0×")
+				ws.bonus("mult", "7+ letters", "+1.0×")
 			if n >= 10:
 				mult += 2.0
-				ws.bonuses.append("10+ letters +2.0×")
+				ws.bonus("mult", "10+ letters", "+2.0×")
 			if n >= 5:
 				ws.add_effect("polysyllabic")
 		if lex.has("rare_letter"):
 			for ch in w.text:
 				if GameData.is_rare(ch):
 					mult += 0.5
-					ws.bonuses.append("Rare '%s' +0.5×" % ch.to_upper())
+					ws.bonus("mult", "Rare '%s'" % ch.to_upper(), "+0.5×")
 					ws.add_effect("rare_letter")
 		if neologism_stack > 0:
 			var neo := minf(neologism_stack * 0.1, 3.0)
 			mult += neo
-			ws.bonuses.append("Neologism +%.1f×%s" % [neo, " (max)" if neo >= 3.0 else ""])
+			ws.bonus("mult", "Neologism", "+%.1f×%s" % [neo, " (max)" if neo >= 3.0 else ""])
 			ws.add_effect("neologism")
 		if lex.has("portmanteau") and crossings >= 2:
 			mult *= 2.0
-			ws.bonuses.append("Portmanteau ×2")
+			ws.bonus("xmult", "Portmanteau", "×2")
 			ws.add_effect("portmanteau")
 		if lex.has("loanword"):
 			for i in n:
 				if w.text[i] == "q" and (i + 1 >= n or w.text[i + 1] != "u"):
 					mult += 3.0
-					ws.bonuses.append("Loanword Q +3×")
+					ws.bonus("mult", "Loanword Q", "+3×")
 					ws.add_effect("loanword")
 		if lex.has("palindrome") and _is_palindrome(w.text):
 			mult *= 5.0
-			ws.bonuses.append("Palindrome ×5")
+			ws.bonus("xmult", "Palindrome", "×5")
 			ws.add_effect("palindrome")
 		if lex.has("oxymoron") and w.text.contains("q") and _has_vowel(w.text):
 			mult += 2.0
-			ws.bonuses.append("Oxymoron +2×")
+			ws.bonus("mult", "Oxymoron", "+2×")
 			ws.add_effect("oxymoron")
 		if lex.has("anagram"):
 			var sorted_key := _sorted_letters(w.text)
 			if anagram_seen.has(sorted_key):
 				mult *= 2.0
-				ws.bonuses.append("Anagram ×2")
+				ws.bonus("xmult", "Anagram", "×2")
 				ws.add_effect("anagram")
 			anagram_seen[sorted_key] = true
 		if lex.has("epigram"):
 			if n == 3:
 				mult += 2.0
-				ws.bonuses.append("Epigram 3L +2×")
+				ws.bonus("mult", "Epigram 3L", "+2×")
 				ws.add_effect("epigram")
 			elif n == 4:
 				mult += 1.5
-				ws.bonuses.append("Epigram 4L +1.5×")
+				ws.bonus("mult", "Epigram 4L", "+1.5×")
 				ws.add_effect("epigram")
 		if lex.has("gemination"):
 			var pairs := 0
@@ -232,35 +240,35 @@ static func score_words(words: Array[Word], board_words: Array[Word], board: Boa
 					pairs += 1
 			if pairs > 0:
 				mult += pairs * 0.8
-				ws.bonuses.append("Gemination ×%d +%.1f×" % [pairs, pairs * 0.8])
+				ws.bonus("mult", "Gemination ×%d" % pairs, "+%.1f×" % (pairs * 0.8))
 				ws.add_effect("gemination")
 		var vowel_set := _distinct_vowels(w.text)
 		if lex.has("syllabary") and vowel_set >= 3:
 			mult += 1.5
-			ws.bonuses.append("Syllabary %dV +1.5×" % vowel_set)
+			ws.bonus("mult", "Syllabary %dV" % vowel_set, "+1.5×")
 			ws.add_effect("syllabary")
 		if lex.has("isogram") and _is_isogram(w.text):
 			mult += 2.0
-			ws.bonuses.append("Isogram +2×")
+			ws.bonus("mult", "Isogram", "+2×")
 			ws.add_effect("isogram")
 		if lex.has("epanalepsis") and n >= 2 and w.text[0] == w.text[n - 1]:
 			mult += 1.5
-			ws.bonuses.append("Epanalepsis +1.5×")
+			ws.bonus("mult", "Epanalepsis", "+1.5×")
 			ws.add_effect("epanalepsis")
 		if lex.has("litotes") and vowel_set <= 1:
 			mult += 2.0
-			ws.bonuses.append("Litotes +2×")
+			ws.bonus("mult", "Litotes", "+2×")
 			ws.add_effect("litotes")
 		if lex.has("polyphony"):
 			var max_freq := _max_letter_frequency(w.text)
 			if max_freq >= 3:
 				var pol := (max_freq - 2) * 0.8
 				mult += pol
-				ws.bonuses.append("Polyphony ×%d +%.1f×" % [max_freq - 2, pol])
+				ws.bonus("mult", "Polyphony ×%d" % (max_freq - 2), "+%.1f×" % pol)
 				ws.add_effect("polyphony")
 		if lexeme_bonus > 0.0:
 			mult += lexeme_bonus
-			ws.bonuses.append("Lexeme +%.1f×" % lexeme_bonus)
+			ws.bonus("mult", "Lexeme", "+%.1f×" % lexeme_bonus)
 			ws.add_effect("lexeme")
 
 		# ── Step 3: ink ──────────────────────────────────────────────────────
@@ -273,14 +281,14 @@ static func score_words(words: Array[Word], board_words: Array[Word], board: Boa
 			var factor := pow(seal_mult, ws.seals)
 			mult *= factor
 			if ws.seals == 1:
-				ws.bonuses.append("Sealed blot ×%s" % fmt_factor(factor))
+				ws.bonus("seal", "Sealed blot", "×%s" % fmt_factor(factor))
 			else:
-				ws.bonuses.append("%d sealed blots ×%s" % [ws.seals, fmt_factor(factor)])
+				ws.bonus("seal", "%d sealed blots" % ws.seals, "×%s" % fmt_factor(factor))
 			if lex.has("blotter"):
 				ws.add_effect("blotter")
 		if ws.smudged:
 			mult *= GameData.INK_SMUDGE_MULT
-			ws.bonuses.append("Smudged by ink ×%s" % fmt_factor(GameData.INK_SMUDGE_MULT))
+			ws.bonus("smudge", "Smudged by ink", "×%s" % fmt_factor(GameData.INK_SMUDGE_MULT))
 
 		ws.mult = mult * cell_word_mult
 		ws.score = roundi(chips * mult * cell_word_mult)

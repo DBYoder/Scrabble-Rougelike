@@ -407,6 +407,7 @@ When you press [b]END ROUND[/b] (or run out of plays), every word on the board i
 • Chips: each letter's chip value (shown on the tile), plus bonuses. [b]DL[/b] / [b]TL[/b] squares double / triple a letter.
 • Mult: starts at 1. [b]DW[/b] / [b]TW[/b] squares double / triple the whole word. Then the ink: ×2 per sealed blot touched, ×½ if smudged.
 • Lexicons add chips and mult in many ways. Stack them!
+• [color=#94c2e0][b]Blue[/b][/color] numbers and tags are chips; [color=#ef6670][b]red[/b][/color] ones are Mult. A Lexicon lights up while it's adding to your score.
 
 [font_size=22][b]Drafts, gold and the Shop[/b][/font_size]
 • Miss a target and you lose a [b]Draft[/b] and replay the round. Lose all your Drafts and the run ends.
@@ -418,7 +419,8 @@ When you press [b]END ROUND[/b] (or run out of plays), every word on the board i
 • Win runs to discover new tiers of Lexicons, unlock [b]Scholars[/b] (new modes) and their harder Editions.
 
 [font_size=22][b]Controls[/b][/font_size]
-Enter: play word  ·  Esc: recall tiles / cancel reshuffle  ·  Right-click a blue tile: recall it  ·  Drag tiles in your hand to reorder them  ·  Hover over ink for details.
+Enter: play word  ·  Esc: recall tiles / cancel reshuffle  ·  Right-click a blue tile: recall it  ·  Drag tiles in your hand to reorder them
+Hover over anything for details: the pips (plays, reshuffles, Drafts), the ink gauge and the drops counting down to its next spread, each word in This Round, and every Lexicon.
 """
 
 

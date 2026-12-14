@@ -93,7 +93,20 @@ run it under `xvfb-run`. Set `SHOT_DIR` to choose the output folder.
 * Winning discovers new Lexicon tiers, unlocks **Scholars** (alternate modes) and their harder **Editions**.
 
 **Controls:** Enter = play word, Esc = recall tiles / cancel reshuffle, right-click a
-blue tile = recall it, drag tiles within the hand to reorder them, hover over ink for details.
+blue tile = recall it, drag tiles within the hand to reorder them.
+
+**Reading the screen.** The HUD uses colour and icons instead of sentences. Hover over anything
+for the full explanation.
+* Blue numbers and tags are **chips**; red ones are **Mult**.
+* Every Lexicon shows its effect as a tag (`+5` per letter, `+2×` no repeated letters).
+  * A Lexicon lights up while it's adding to the score preview.
+* Tiles count your plays left; dots count your reshuffles.
+* The Ink panel shows sealed blots (wax seal, ×2) and open ones (drop, ×½).
+  * Drops count down to the next spread.
+  * "NEXT PLAY" appears when the ink spreads after your next play.
+* "This round" lists each word on one line: chips × Mult = score.
+  * A seal or drop beside a word shows the ink touching it.
+* Pages in the top bar are your Drafts. Gold dots are the round in the Chapter (Exercise, Test, Exam).
 
 ## Project layout
 
@@ -112,7 +125,8 @@ scripts/
   ui/
     ui_kit.gd              Palette, Theme and widget helpers
     main.gd                Screen switching, modals, toasts
-    widgets/               BoardView, HandView, TileView, LexiconCard, RunTopBar
+    widgets/               BoardView, HandView, TileView, LexiconCard, RunTopBar,
+                           Glyph (drawn icons) and Pips (icon counters)
     screens/               MainMenu, GameScreen, ScoringScreen, ShopScreen, UpgradeScreen, EndScreen
 assets/
   tiles/letters/           tile_A … tile_Z, tile_BLANK

@@ -47,6 +47,11 @@ const HIGHLIGHT := Color(0.97, 0.88, 0.40)
 const INK := Color(0.09, 0.09, 0.17)          ## a blot that can still spread
 const INK_SEALED := Color(0.17, 0.12, 0.20)   ## a sealed blot
 const WAX := Color(0.72, 0.20, 0.25)          ## the seal on a sealed blot
+const INK_GLYPH := Color("8e93c4")            ## ink icons on dark panels
+
+# Score parts: chips are blue and Mult is red everywhere (numbers, pills, Lexicon tags).
+const CHIPS := Color(0.58, 0.76, 0.88)
+const MULT := Color("ef6670")
 
 const TIER_COLORS := [Color("9fb7a3"), Color("8fb0d9"), Color("d5a6e6")]
 
@@ -314,6 +319,8 @@ static func panel(variation: String = "") -> PanelContainer:
 
 static func spacer(vertical: bool = true) -> Control:
 	var c := Control.new()
+	# Empty space shouldn't swallow the mouse: let hovers reach the parent's tooltip.
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if vertical:
 		c.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	else:
@@ -324,6 +331,7 @@ static func spacer(vertical: bool = true) -> Control:
 static func gap(height: int) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(height, height)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return c
 
 
@@ -357,6 +365,75 @@ static func format_number(n: int) -> String:
 		if count % 3 == 0 and i > 0:
 			out = "," + out
 	return ("-" if n < 0 else "") + out
+
+
+# ── Pills ─────────────────────────────────────────────────────────────────────
+## [background, text] colours for a pill of `kind`: "chips", "mult" (added Mult), "xmult"
+## (multiplied Mult), "seal", "smudge"/"ink", or a bonus square "dl", "tl", "dw", "tw".
+static func pill_colors(kind: String) -> Array[Color]:
+	match kind:
+		"chips":
+			return [CHIPS.darkened(0.62), CHIPS.lightened(0.3)]
+		"mult":
+			return [MULT.darkened(0.62), MULT.lightened(0.4)]
+		"xmult":
+			return [MULT.darkened(0.12), Color.WHITE]
+		"seal":
+			return [WAX, TEXT]
+		"smudge", "ink":
+			return [INK.lightened(0.28), TEXT]
+		"dl":
+			return [CELL_DL, TILE_TEXT]
+		"tl":
+			return [CELL_TL, TILE_TEXT]
+		"dw":
+			return [CELL_DW, TILE_TEXT]
+		"tw":
+			return [CELL_TW, TILE_TEXT]
+	return [PANEL_MID, TEXT]
+
+
+## A small rounded value tag, e.g. a blue "+5" (chips) or a red "×2" (Mult).
+static func pill(text: String, kind: String, font_size: int = 15, tip: String = "") -> PanelContainer:
+	var cols := pill_colors(kind)
+	var p := PanelContainer.new()
+	var sb := box(cols[0], 6)
+	sb.content_margin_left = maxi(5, font_size / 2)
+	sb.content_margin_right = sb.content_margin_left
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.tooltip_text = tip
+	p.mouse_filter = Control.MOUSE_FILTER_PASS if tip != "" else Control.MOUSE_FILTER_IGNORE
+	var l := label(text, "StatLabel", font_size, cols[1])
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(l)
+	return p
+
+
+## Short pill text for one of Scorer.WordScore.parts: "D ×2" on a DL square, "DW ×2",
+## "Sealed ×2", "Isogram +2×".
+static func part_text(part: Dictionary) -> String:
+	var kind := str(part["kind"])
+	var label_text := str(part["label"])
+	var value := str(part["value"])
+	match kind:
+		"dl", "tl":
+			var letter := label_text.get_slice("'", 1)
+			return "%s %s" % [letter, value]
+		"dw", "tw":
+			return "%s %s" % ["TW" if kind == "tw" else "DW", value]
+		"seal":
+			return "Sealed %s" % value if label_text == "Sealed blot" else "%s %s" % [label_text, value]
+		"smudge":
+			return "Smudged %s" % value
+	return "%s %s" % [label_text, value]
+
+
+## Mult as shown in compact places: "2", "1.5", "12".
+static func fmt_mult(m: float) -> String:
+	return str(int(roundf(m))) if is_equal_approx(m, roundf(m)) else "%.1f" % m
 
 
 # ── Modals ────────────────────────────────────────────────────────────────────

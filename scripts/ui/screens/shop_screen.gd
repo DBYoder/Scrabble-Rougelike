@@ -32,8 +32,6 @@ func _ready() -> void:
 	_gold_label = UIKit.label("", "TitleLabel", 44, UIKit.GOLD)
 	head.add_child(_gold_label)
 	col.add_child(head)
-	col.add_child(UIKit.label("Spend gold on Lexicons (permanent scoring effects) and supplies. Hover a card for details.",
-		"SubLabel", 18))
 
 	# Wrapping row: with both shop upgrades from The Index there can be 7 items.
 	var items_scroll := ScrollContainer.new()
@@ -99,26 +97,25 @@ func refresh() -> void:
 
 func _item_card(item: Dictionary) -> Control:
 	var card := UIKit.panel("Card")
-	card.custom_minimum_size = Vector2(ITEM_WIDTH, 300)
+	card.custom_minimum_size = Vector2(ITEM_WIDTH, 270)
 	var col := UIKit.vbox(10)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(col)
 	var is_lex := int(item["type"]) == GameData.ShopItem.LEXICON
-	var tag_text := "ITEM"
+	var tag_text := "SUPPLY"
 	var tag_color := UIKit.ORANGE
-	var flavor := ""
 	if is_lex:
-		var lex := GameData.lexicon(str(item["lexicon"]))
-		var tier := int(lex.get("tier", 1))
+		var id := str(item["lexicon"])
+		var tier := int(GameData.lexicon(id).get("tier", 1))
 		tag_text = "LEXICON  ·  TIER %d" % tier
 		tag_color = UIKit.tier_color(tier)
-		flavor = str(lex.get("flavor", ""))
-		card.tooltip_text = "%s\n\n\"%s\"" % [lex.get("desc", ""), flavor]
+		card.tooltip_text = LexiconCard.tooltip_for(id)
 	col.add_child(UIKit.label(tag_text, "MutedLabel", 14, tag_color))
 	col.add_child(UIKit.wrap_label(str(item["name"]), "HeaderLabel", 26))
-	col.add_child(UIKit.wrap_label(str(item["desc"]), "", 18, UIKit.TEXT))
-	if flavor != "":
-		var fl := UIKit.wrap_label("\"%s\"" % flavor, "MutedLabel", 15, UIKit.FLAVOR)
-		col.add_child(fl)
+	if is_lex:
+		col.add_child(LexiconCard.effect_block(str(item["lexicon"]), 22, 17))
+	else:
+		col.add_child(UIKit.wrap_label(str(item["desc"]), "", 17, UIKit.TEXT))
 	col.add_child(UIKit.spacer())
 
 	var blocked := Game.shop.blocked_reason(item, Game.run)

@@ -48,13 +48,24 @@ func _ready() -> void:
 	var center := UIKit.vbox(14)
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(center)
-	var head := UIKit.hbox(18)
+	var head := UIKit.hbox(14)
 	head.add_child(UIKit.label("SCORING", "HeaderLabel", 40))
-	var ink := Game.last_ink_summary
-	var sub := UIKit.label("%s  ·  target %s  ·  ink: %d sealed, %d open" % [Game.run.chapter_label(),
-		UIKit.format_number(Game.run.current_target()), ink.get("sealed", 0), ink.get("open", 0)], "SubLabel", 20)
+	var sub := UIKit.label("TARGET  %s" % UIKit.format_number(Game.run.current_target()), "SubLabel", 18)
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sub)
+	# The ink as it was scored: sealed blots and open ones.
+	var ink := Game.last_ink_summary
+	var ink_box := UIKit.hbox(6)
+	ink_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ink_box.tooltip_text = "Ink this round: %d sealed, %d open." % [ink.get("sealed", 0), ink.get("open", 0)]
+	ink_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	ink_box.add_child(UIKit.gap(6))
+	ink_box.add_child(Glyph.make("seal", 20, UIKit.WAX))
+	ink_box.add_child(UIKit.label(str(ink.get("sealed", 0)), "StatLabel", 20))
+	ink_box.add_child(UIKit.gap(4))
+	ink_box.add_child(Glyph.make("drop", 20, UIKit.INK_GLYPH))
+	ink_box.add_child(UIKit.label(str(ink.get("open", 0)), "StatLabel", 20))
+	head.add_child(ink_box)
 	head.add_child(UIKit.spacer(false))
 	head.add_child(UIKit.label("click to skip", "MutedLabel", 15))
 	center.add_child(head)
@@ -108,7 +119,7 @@ func _ready() -> void:
 	right.add_child(UIKit.label("LEXICONS", "StatLabel", 18, UIKit.TEXT_2))
 	for id: String in Game.run.lexicons:
 		var card := LexiconCard.new()
-		card.setup(id, true, 14)
+		card.setup(id)
 		right.add_child(card)
 		_lex_cards[id] = card
 	if Game.run.lexicons.is_empty():
@@ -174,10 +185,10 @@ func _animate_word(ws: Scorer.WordScore) -> void:
 		tiles.append(tv)
 	top.add_child(UIKit.spacer(false))
 
-	var chips_label := _number_label("0", UIKit.TILE_TURN)
+	var chips_label := _number_label("0", UIKit.CHIPS)
 	var times := UIKit.label("×", "StatLabel", 26, UIKit.MUTED)
 	times.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var mult_label := _number_label("1.0", UIKit.LIVES)
+	var mult_label := _number_label("1.0", UIKit.MULT)
 	var equals := UIKit.label("=", "StatLabel", 26, UIKit.MUTED)
 	equals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var score_label := _number_label("", UIKit.GOLD)
@@ -186,9 +197,13 @@ func _animate_word(ws: Scorer.WordScore) -> void:
 	for c: Control in [chips_label, times, mult_label, equals, score_label]:
 		top.add_child(c)
 
-	var bonus_label := UIKit.wrap_label("", "MutedLabel", 15)
-	bonus_label.visible = false
-	rc.add_child(bonus_label)
+	# Bonuses as pills: blue adds chips, red adds or multiplies Mult, board colours for
+	# bonus squares, wax and ink for the ink.
+	var bonus_flow := HFlowContainer.new()
+	bonus_flow.add_theme_constant_override("h_separation", 6)
+	bonus_flow.add_theme_constant_override("v_separation", 4)
+	bonus_flow.visible = false
+	rc.add_child(bonus_flow)
 
 	_rows.add_child(row)
 	row.modulate.a = 0.0
@@ -212,9 +227,11 @@ func _animate_word(ws: Scorer.WordScore) -> void:
 			return
 
 	# Bonuses and Lexicon effects
-	if not ws.bonuses.is_empty():
-		bonus_label.text = "  ·  ".join(PackedStringArray(ws.bonuses))
-		bonus_label.visible = true
+	if not ws.parts.is_empty():
+		for part: Dictionary in ws.parts:
+			bonus_flow.add_child(UIKit.pill(UIKit.part_text(part), str(part["kind"]), 14,
+				"%s %s" % [part["label"], part["value"]]))
+		bonus_flow.visible = true
 	for id: String in ws.effects:
 		if _lex_cards.has(id):
 			(_lex_cards[id] as LexiconCard).flash()
