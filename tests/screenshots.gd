@@ -57,6 +57,49 @@ func _set_hand(letters: String) -> void:
 	Game.hand_changed.emit()
 
 
+func _place_ghost() -> void:
+	var ghost := Game.tutorial.ghost()
+	for cell: Vector2i in ghost:
+		for h: Tile in Game.hand.tiles:
+			if h.letter == str(ghost[cell]):
+				Game.place_from_hand(h, cell)
+				break
+
+
+## Every step of the practice round, then its wrap-up.
+func _tutorial_shots() -> void:
+	Game.quit_to_menu()
+	await get_tree().process_frame
+	Game.start_tutorial()
+	await _shot("12_tutorial_welcome", 40)
+	Game.tutorial_next()
+	await _shot("13_tutorial_target", 30)
+	Game.tutorial_next()
+	await _shot("14_tutorial_first_word", 30)
+	_place_ghost()
+	await _shot("15_tutorial_play_it", 30)
+	Game.submit_play()
+	await _shot("16_tutorial_ink", 40)
+	Game.tutorial_next()
+	await _shot("17_tutorial_countdown", 30)
+	Game.tutorial_next()
+	await _shot("18_tutorial_seal", 30)
+	_place_ghost()
+	await _shot("19_tutorial_sealed", 30)
+	Game.submit_play()
+	await _shot("20_tutorial_spread", 50)
+	Game.tutorial_next()
+	await _shot("21_tutorial_lexicons", 30)
+	Game.tutorial_next()
+	await _shot("22_tutorial_end", 30)
+	Game.end_round()
+	var scoring := _find("ScoringScreen")
+	scoring.set("_fast", true)
+	await _shot("23_tutorial_scoring", 70)
+	scoring.call("_on_continue")
+	await _shot("24_tutorial_done", 30)
+
+
 func _run() -> void:
 	seed(7)
 	Meta.use_save_file("user://screenshot_progress.json")
@@ -67,7 +110,12 @@ func _run() -> void:
 	Meta.data["unique_words"] = 96
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	add_child(_main)
-	await _shot("01_main_menu", 40)
+	# A fresh save is offered the tutorial first.
+	await _shot("00_welcome", 40)
+	Meta.set_tutorial_seen()
+	for overlay in get_tree().get_first_node_in_group("modal_host").get_children():
+		UIKit.close_modal(overlay)
+	await _shot("01_main_menu", 20)
 
 	var menu := _find("MainMenu")
 	menu.call("show_page", "modes")
@@ -131,6 +179,8 @@ func _run() -> void:
 	await get_tree().create_timer(0.5).timeout
 	s2.call("_on_continue")
 	await _shot("11_game_over", 40)
+
+	await _tutorial_shots()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://screenshot_progress.json"))
 	# Stop playback so streams are released before exit (keeps the log free of leak warnings).
 	for player in GameAudio.find_children("*", "AudioStreamPlayer", true, false):

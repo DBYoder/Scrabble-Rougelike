@@ -14,6 +14,7 @@ var selected: bool = false     ## picked for click-to-place
 var marked: bool = false       ## picked for a reshuffle
 var featured: bool = false     ## The Glossary's featured letter
 var locked: bool = false       ## Exam: rare tiles locked
+var hinted: bool = false       ## tutorial: a tile the current step asks for
 var interactive: bool = true
 var show_chips: bool = true
 var drop_target: Object = null ## HandView: receives forwarded drops
@@ -93,6 +94,11 @@ func _draw() -> void:
 	elif selected:
 		var sel := UIKit.box(Color(UIKit.GOLD, 0.12), int(size.x * 0.1), 3, UIKit.GOLD)
 		sel.draw(get_canvas_item(), rect)
+	elif hinted:
+		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 260.0)
+		var hint := UIKit.box(Color.TRANSPARENT, int(size.x * 0.1), 3, Color(UIKit.GOLD, pulse))
+		hint.draw_center = false
+		hint.draw(get_canvas_item(), rect.grow(2.0))
 
 
 func refresh() -> void:

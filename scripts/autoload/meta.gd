@@ -24,6 +24,7 @@ const DEFAULTS := {
 	"research": {},
 	"longest_word": 0,
 	"max_lexicons": 0,
+	"tutorial_seen": false,
 	"settings": {"music": 0.45, "sfx": 0.75, "fullscreen": false},
 }
 
@@ -102,6 +103,17 @@ func apply_display_settings() -> void:
 
 
 # ── Stats ─────────────────────────────────────────────────────────────────────
+## True once the player has started the tutorial or turned down the first-launch offer.
+func tutorial_seen() -> bool:
+	return bool(data.get("tutorial_seen", false))
+
+
+func set_tutorial_seen() -> void:
+	if not tutorial_seen():
+		data["tutorial_seen"] = true
+		save()
+
+
 func highest_tier() -> int:
 	return _int("highest_tier")
 

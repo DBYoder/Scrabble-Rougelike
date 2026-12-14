@@ -8,6 +8,8 @@
 ##
 ## Hand tiles can be dropped here, and tiles placed this play can be dragged to another
 ## cell or back to the hand.
+##
+## Tutorial: the squares the current step wants filled show their letter as a ghost.
 class_name BoardView
 extends Control
 
@@ -23,6 +25,7 @@ var _pulse_cells: Array[Vector2i] = []
 var _pulse_alpha: float = 0.0
 var _spread_cells: Dictionary = {}      ## cells inked by the last spread, still fading in
 var _spread_t: float = 1.0
+var _ghost: Dictionary = {}             ## tutorial: square -> letter still to place
 
 
 func _ready() -> void:
@@ -36,7 +39,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if get_viewport().gui_is_dragging():
+	if get_viewport().gui_is_dragging() or not _ghost.is_empty():
 		queue_redraw()
 
 
@@ -48,6 +51,7 @@ func _on_board_changed() -> void:
 				if Game.board.is_turn_cell(c):
 					_invalid[c] = true
 	_ink = Game.ink_preview()
+	_ghost = Game.tutorial.ghost() if Game.tutorial != null else {}
 	_telegraph.clear()
 	for c: Vector2i in _ink["telegraph"]:
 		_telegraph[c] = true
@@ -147,8 +151,10 @@ func _draw() -> void:
 			_draw_cell(p, r, radius)
 			if _telegraph.has(p):
 				_draw_stain(p, r, radius)
+			if _ghost.has(p):
+				_draw_ghost(r, str(_ghost[p]), radius)
 			if held != null:
-				if board.can_place(p, held):
+				if Game.can_place(p, held):
 					if p == hover:
 						UIKit.box(Color(UIKit.TILE_TURN, 0.8), radius, 2, Color.WHITE).draw(ci, r)
 					else:
@@ -263,6 +269,24 @@ func _draw_stain(p: Vector2i, r: Rect2, radius: int) -> void:
 	var h := hash(p)
 	var drop := r.get_center() + Vector2(float(h & 7) - 3.5, float((h >> 3) & 7) - 3.5) * r.size.x * 0.03
 	draw_circle(drop, r.size.x * 0.12, Color(UIKit.INK, 0.75 * k))
+
+
+## Tutorial: the letter to place here, faint, in a pulsing gold dashed frame.
+func _draw_ghost(r: Rect2, letter: String, radius: int) -> void:
+	var pulse := 0.65 + 0.35 * sin(Time.get_ticks_msec() / 260.0)
+	UIKit.box(Color(UIKit.GOLD, 0.16 * pulse), radius).draw(get_canvas_item(), r)
+	var rim := Color(UIKit.GOLD, 0.95 * pulse)
+	var a := r.grow(-1.5)
+	var dash := maxf(4.0, r.size.x * 0.14)
+	draw_dashed_line(a.position, Vector2(a.end.x, a.position.y), rim, 2.5, dash)
+	draw_dashed_line(Vector2(a.end.x, a.position.y), a.end, rim, 2.5, dash)
+	draw_dashed_line(a.end, Vector2(a.position.x, a.end.y), rim, 2.5, dash)
+	draw_dashed_line(Vector2(a.position.x, a.end.y), a.position, rim, 2.5, dash)
+	var f := UIKit.display_font()
+	var fs := int(r.size.y * 0.56)
+	var baseline := r.position.y + (r.size.y + f.get_ascent(fs) - f.get_descent(fs)) / 2.0 - r.size.y * 0.05
+	draw_string(f, Vector2(r.position.x, baseline), letter.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs,
+		Color(UIKit.TILE_TEXT, 0.38))
 
 
 ## Marks on a tile's sides that touch ink: a dark smear (open blot) or wax dot (sealed).
@@ -416,7 +440,7 @@ func _gui_input(event: InputEvent) -> void:
 			Game.recall_tile(c)
 			accept_event()
 	elif mb.button_index == MOUSE_BUTTON_LEFT:
-		if Game.selected_tile != null and Game.board.can_place(c, Game.selected_tile):
+		if Game.selected_tile != null and Game.can_place(c, Game.selected_tile):
 			Game.place_from_hand(Game.selected_tile, c)
 			accept_event()
 		elif Game.board.is_turn_cell(c):
@@ -444,7 +468,7 @@ func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
 		return false
 	if d["type"] == "hand_tile" and (not Game.can_interact() or Game.redraw_mode):
 		return false
-	return Game.board.can_place(c, d["tile"])
+	return Game.can_place(c, d["tile"])
 
 
 func _drop_data(at_position: Vector2, data: Variant) -> void:

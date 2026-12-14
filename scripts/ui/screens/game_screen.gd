@@ -10,6 +10,9 @@ const RIGHT_WIDTH := 280
 
 var _board: BoardView
 var _hand: HandView
+var _score_card: PanelContainer
+var _list_panel: PanelContainer
+var _top_bar: RunTopBar
 var _score_title: Label
 var _score_label: Label
 var _target_label: Label
@@ -47,7 +50,8 @@ func _ready() -> void:
 	var root := UIKit.vbox(0)
 	UIKit.full_rect(root)
 	add_child(root)
-	root.add_child(RunTopBar.new())
+	_top_bar = RunTopBar.new()
+	root.add_child(_top_bar)
 
 	var margin := MarginContainer.new()
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -76,6 +80,8 @@ func _ready() -> void:
 	if Game.pending_flash_radius >= 0:
 		_board.flash_new_area(Game.pending_flash_radius)
 		Game.pending_flash_radius = -1
+	if Game.tutorial != null:
+		TutorialCoach.attach(self)
 
 
 func refresh() -> void:
@@ -89,6 +95,7 @@ func _build_left() -> Control:
 
 	# Score: the projected total against the target, then plays and reshuffles as pips.
 	var score_card := UIKit.panel("Card")
+	_score_card = score_card
 	var sc := UIKit.vbox(6)
 	score_card.add_child(sc)
 	var title_row := UIKit.hbox(8)
@@ -158,6 +165,7 @@ func _build_left() -> Control:
 
 	# This round's words, one line each: word, ink marks, chips × mult, score.
 	var list_panel := UIKit.panel("Sidebar")
+	_list_panel = list_panel
 	list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var pc := UIKit.vbox(8)
 	list_panel.add_child(pc)
@@ -288,11 +296,14 @@ func _update() -> void:
 
 	# The hint line speaks only when there's something to say: a game message, the
 	# step you're in the middle of, or (in a run's first round) how the controls work.
-	var first_round := run.ante == 1 and run.blind == 0
+	# The tutorial's coach does the explaining, so the hint line only carries messages.
+	var first_round := run.ante == 1 and run.blind == 0 and Game.tutorial == null
 	_hint.remove_theme_color_override("font_color")
 	if _note != "":
 		_hint.text = _note
 		_hint.add_theme_color_override("font_color", UIKit.FAIL if _note_is_error else UIKit.PASS)
+	elif Game.tutorial != null:
+		_hint.text = ""
 	elif Game.redraw_mode:
 		var cost := Game.redraw_cost()
 		_hint.text = "Pick tiles to swap, then press SWAP (costs %d)." % cost
@@ -443,12 +454,51 @@ func _on_message(text: String, is_error: bool) -> void:
 	_update()
 
 
+# ── Tutorial anchors ──────────────────────────────────────────────────────────
+## Where a part of this screen is, in global coordinates, for the tutorial's spotlight.
+func tutorial_anchor(anchor: String) -> Rect2:
+	match anchor:
+		"score":
+			return _score_card.get_global_rect()
+		"ink":
+			return _ink_card.get_global_rect()
+		"rows":
+			# The list's heading and its rows, not the empty panel below them.
+			var r := _list_panel.get_global_rect()
+			var bottom := r.position.y + 60.0
+			for row in _round_rows.get_children():
+				bottom = maxf(bottom, (row as Control).get_global_rect().end.y + 12.0)
+			return Rect2(r.position, Vector2(r.size.x, minf(bottom - r.position.y, r.size.y)))
+		"hand":
+			return _hand.tiles_rect()
+		"play":
+			return _play_btn.get_global_rect()
+		"end":
+			return _end_btn.get_global_rect()
+		"lexicons":
+			var r := _lex_header.get_global_rect()
+			for card: LexiconCard in _lex_cards.values():
+				r = r.merge(card.get_global_rect())
+			return r
+		"board":
+			return _board.get_global_rect()
+		"top_bar":
+			return _top_bar.get_global_rect()
+	return Rect2()
+
+
+func tutorial_cell_rect(p: Vector2i) -> Rect2:
+	return _board.get_global_transform() * _board.cell_rect(p)
+
+
 # ── Keys ──────────────────────────────────────────────────────────────────────
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
 	if not Game.can_interact() or UIKit.is_modal_open(self):
+		return
+	if Game.tutorial != null and Game.tutorial.blocks_input():
 		return
 	if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
 		if Game.redraw_mode:

@@ -127,6 +127,8 @@ func _ready() -> void:
 	cols.add_child(right)
 
 	_update_score_line()
+	if Game.tutorial != null:
+		TutorialCoach.attach(self)
 	_animate()
 
 
@@ -293,7 +295,10 @@ func _show_verdict() -> void:
 	if passed:
 		_verdict.text = "PASSED!"
 		_verdict.add_theme_color_override("font_color", UIKit.PASS)
-		if run.is_boss() and not run.infinite and run.ante >= run.max_antes:
+		if Game.tutorial != null:
+			_detail.text = "Practice round complete."
+			_continue.text = "FINISH"
+		elif run.is_boss() and not run.infinite and run.ante >= run.max_antes:
 			_detail.text = "That was the final Exam."
 			_continue.text = "FINISH RUN"
 		elif bool(run.mode["no_shop"]):

@@ -11,6 +11,7 @@ var _screen: Control
 var _screen_kind: String = ""
 var _boss_overlay: Control
 var _progress_overlay: Control
+var _tutorial_overlay: Control
 
 
 func _ready() -> void:
@@ -41,6 +42,7 @@ func _ready() -> void:
 	Game.life_lost.connect(_on_life_lost)
 	Game.boss_preview_requested.connect(_show_boss_preview)
 	Game.progression_requested.connect(_show_progression)
+	Game.tutorial_finished.connect(_show_tutorial_done)
 	_on_state_changed(Game.state)
 
 
@@ -157,6 +159,56 @@ func _show_boss_preview() -> void:
 		Game.proceed_from_boss_preview())
 	col.add_child(go)
 	_boss_overlay = UIKit.open_modal(self, col)
+
+
+# ── Tutorial finished ─────────────────────────────────────────────────────────
+## What a real run adds on top of the practice round, one line each, then the way in.
+func _show_tutorial_done() -> void:
+	var col := UIKit.vbox(16)
+	col.custom_minimum_size.x = 620
+	col.add_child(UIKit.label("YOU'RE READY", "TitleLabel", 60, UIKit.PASS, HORIZONTAL_ALIGNMENT_CENTER))
+	col.add_child(UIKit.label("A real run adds a few things:", "SubLabel", 21, Color.TRANSPARENT,
+		HORIZONTAL_ALIGNMENT_CENTER))
+	col.add_child(UIKit.gap(4))
+
+	var stages := Pips.make("dot", 15, UIKit.GOLD)
+	stages.set_values(3, 3)
+	var drafts := Pips.make("page", 22, UIKit.LIVES)
+	drafts.set_values(3, 3)
+	var gold := UIKit.label("$", "StatLabel", 28, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	var rows := [
+		[stages, "6 Chapters of 3 rounds. The third round of each is an Exam with a twist."],
+		[gold, "Passing a round earns gold. Spend it on Lexicons in the Bookshop."],
+		[drafts, "Miss a target and you lose a Draft. Lose all three and the run ends."],
+	]
+	for row: Array in rows:
+		var h := UIKit.hbox(18)
+		var icon_slot := CenterContainer.new()
+		icon_slot.custom_minimum_size = Vector2(84, 0)
+		icon_slot.add_child(row[0])
+		h.add_child(icon_slot)
+		var l := UIKit.wrap_label(str(row[1]), "", 20, UIKit.TEXT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		col.add_child(h)
+
+	col.add_child(UIKit.gap(8))
+	var buttons := UIKit.hbox(16)
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	var start := UIKit.button("START A RUN", "ConfirmButton", 240, 22)
+	start.pressed.connect(func() -> void:
+		UIKit.close_modal(_tutorial_overlay)
+		_tutorial_overlay = null
+		Game.start_run("standard"))
+	buttons.add_child(start)
+	var menu := UIKit.button("MAIN MENU", "SecondaryButton", 200, 22)
+	menu.pressed.connect(func() -> void:
+		UIKit.close_modal(_tutorial_overlay)
+		_tutorial_overlay = null
+		Game.quit_to_menu())
+	buttons.add_child(menu)
+	col.add_child(buttons)
+	_tutorial_overlay = UIKit.open_modal(self, col)
 
 
 # ── Chapter cleared ───────────────────────────────────────────────────────────

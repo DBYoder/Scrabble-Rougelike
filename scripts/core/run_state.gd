@@ -27,6 +27,7 @@ var bonus_redraws: int = 0
 var boost_pct: int = 0             ## "Head Start": % of next target pre-scored
 var featured_letter: String = "e"  ## The Glossary
 var is_starter_pick: bool = false
+var target_override: int = 0       ## the tutorial's fixed target (0 = use the blind table)
 
 # Stats (end screen, challenges, Neologism)
 var total_words_scored: int = 0
@@ -126,6 +127,8 @@ func blind_data() -> Dictionary:
 
 
 func current_target() -> int:
+	if target_override > 0:
+		return target_override
 	var raw := float(blind_data()["target"])
 	var mult := float(mode.get("score_multiplier", 1.0))
 	if mult <= 0.0:

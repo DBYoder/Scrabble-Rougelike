@@ -48,6 +48,11 @@ option back on.
 * a round with all 30 Lexicons active
 * a round in every mode
 * the ink's timing: a spread after every other play, after every play under Flood, and Ellipsis skipping the first one
+* the first-launch offer: shown once on a fresh save, and SKIP remembers it
+* the tutorial:
+  * it refuses tiles off the outline, an early PLAY or END, and reshuffles
+  * TEA seals the blot, and the other blot spreads where the board showed
+  * the round passes, the wrap-up opens, and nothing is added to your run stats
 
 ```bash
 godot --headless --path . res://tests/smoke_test.tscn
@@ -62,6 +67,16 @@ run it under `xvfb-run`. Set `SHOT_DIR` to choose the output folder.
 ![Scoring screen](docs/screenshot_scoring.png)
 
 ## How to play
+
+The first time you start the game it offers a **tutorial**: a two-minute practice round with
+a fixed hand and board.
+* A coach bubble walks you through it.
+* Outlined squares and glowing hand tiles show what to place: the first word, then a word that seals a blot.
+* It covers the target, ink and its countdown, sealing, spreading, Lexicons and scoring.
+* Press NEXT (or Enter) to move on. SKIP TUTORIAL or the pause menu leaves at any point.
+* Replay it any time from **TUTORIAL** on the main menu.
+
+![Tutorial: sealing a blot](docs/screenshot_tutorial.png)
 
 * Each **Chapter** has three rounds: an **Exercise**, a **Test** and an **Exam**. Reach the target score to move on.
 * Drag tiles from your hand onto the board, or click a tile and then a square.
@@ -116,7 +131,8 @@ scenes/main.tscn           The single scene. Its script builds the UI in code
 tests/                     Headless smoke test and screenshot tool
 scripts/
   data/game_data.gd        All tunable data: letters, Lexicons, blinds, modes, shop, Index
-  core/                    Pure rules (no UI): Board, Hand, Tile, Word, RunState, Scorer, Shop
+  core/                    Pure rules (no UI): Board, Hand, Tile, Word, RunState, Scorer, Shop,
+                           Tutorial (the practice round's script, fixed hand and ink)
   autoload/
     game.gd                Round/run state machine (port of GameManager)
     meta.gd                Saved progression + settings  (user://meta_progress.json)
@@ -126,7 +142,8 @@ scripts/
     ui_kit.gd              Palette, Theme and widget helpers
     main.gd                Screen switching, modals, toasts
     widgets/               BoardView, HandView, TileView, LexiconCard, RunTopBar,
-                           Glyph (drawn icons) and Pips (icon counters)
+                           Glyph (drawn icons), Pips (icon counters) and
+                           TutorialCoach (spotlight overlay and coach bubble)
     screens/               MainMenu, GameScreen, ScoringScreen, ShopScreen, UpgradeScreen, EndScreen
 assets/
   tiles/letters/           tile_A … tile_Z, tile_BLANK

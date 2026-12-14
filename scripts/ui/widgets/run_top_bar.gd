@@ -78,6 +78,11 @@ func refresh() -> void:
 	_chapter.text = "Chapter %d" % run.ante if run.infinite else "Chapter %d / %d" % [run.ante, run.max_antes]
 	_stage_pips.set_values(run.blind + 1, 3)
 	_stage.text = run.stage_name()
+	var practice := Game.tutorial != null
+	if practice:
+		_chapter.text = "Practice round"
+	_stage_pips.visible = not practice
+	_stage.visible = not practice
 	var boss := run.boss_modifier()
 	_badge.visible = run.is_boss()
 	_badge_label.text = "EXAM: %s" % GameData.boss_name(boss) if boss != GameData.Boss.NONE else "EXAM"
@@ -85,7 +90,7 @@ func refresh() -> void:
 	var mode_text := str(run.mode.get("name", ""))
 	if run.edition > 0:
 		mode_text += "  ·  %s Edition" % GameData.EDITION_NAMES[run.edition]
-	_mode.text = mode_text
+	_mode.text = "" if practice else mode_text
 	_featured.visible = run.has_lexicon("glossary")
 	_featured_letter.text = run.featured_letter.to_upper()
 	_lives.set_values(run.lives, run.max_lives)
@@ -106,7 +111,8 @@ func open_pause_menu() -> void:
 	var col := UIKit.vbox(18)
 	col.custom_minimum_size.x = 520
 	col.add_child(UIKit.label("PAUSED", "HeaderLabel", 0, Color.TRANSPARENT, HORIZONTAL_ALIGNMENT_CENTER))
-	col.add_child(UIKit.label(Game.run.chapter_label(), "SubLabel", 0, Color.TRANSPARENT,
+	col.add_child(UIKit.label("Practice round" if Game.tutorial != null else Game.run.chapter_label(),
+		"SubLabel", 0, Color.TRANSPARENT,
 		HORIZONTAL_ALIGNMENT_CENTER))
 	col.add_child(UIKit.gap(4))
 	col.add_child(UIKit.audio_settings())
@@ -117,14 +123,17 @@ func open_pause_menu() -> void:
 	var resume := UIKit.button("RESUME", "ConfirmButton")
 	resume.pressed.connect(func() -> void: UIKit.close_modal(_pause_overlay))
 	col.add_child(resume)
-	var abandon := UIKit.button("ABANDON RUN", "DangerButton")
+	var practice := Game.tutorial != null
+	var leave_text := "LEAVE TUTORIAL" if practice else "ABANDON RUN"
+	var abandon := UIKit.button(leave_text, "DangerButton")
 	abandon.pressed.connect(func() -> void:
-		if abandon.text == "ABANDON RUN":
+		if abandon.text == leave_text and not practice:
 			abandon.text = "CLICK AGAIN TO ABANDON"
 			return
 		UIKit.close_modal(_pause_overlay)
 		Game.quit_to_menu())
 	col.add_child(abandon)
-	col.add_child(UIKit.label("Abandoning ends the run without rewards.", "MutedLabel", 0,
+	col.add_child(UIKit.label("You can replay it from the main menu." if practice
+		else "Abandoning ends the run without rewards.", "MutedLabel", 0,
 		Color.TRANSPARENT, HORIZONTAL_ALIGNMENT_CENTER))
 	_pause_overlay = UIKit.open_modal(self, col)

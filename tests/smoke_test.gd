@@ -26,6 +26,8 @@ func _run() -> void:
 	add_child(_main)
 	await _frames(5)
 
+	print("- first launch: tutorial offer")
+	await _first_launch_offer()
 	print("- ink rules")
 	_ink_rules()
 	print("- menu pages")
@@ -40,6 +42,8 @@ func _run() -> void:
 	await _play_every_mode()
 	print("- ink cadence: every other play, Ellipsis, Flood")
 	await _ink_cadence()
+	print("- tutorial: the scripted practice round")
+	await _tutorial()
 
 	Game.quit_to_menu()
 	await _frames(3)
@@ -197,7 +201,141 @@ func _finish_scoring() -> void:
 	await _frames(3)
 
 
+func _button_in(root: Node, text: String) -> Button:
+	for b in root.find_children("*", "Button", true, false):
+		if (b as Button).text == text and not b.is_queued_for_deletion():
+			return b
+	return null
+
+
+func _hand_tile(letter: String) -> Tile:
+	for t: Tile in Game.hand.tiles:
+		if t.letter == letter:
+			return t
+	return null
+
+
 # ── Scenarios ─────────────────────────────────────────────────────────────────
+## A fresh save offers the tutorial once; SKIP closes the offer and remembers it.
+func _first_launch_offer() -> void:
+	await _frames(2)
+	_check(not Meta.tutorial_seen(), "fresh save: tutorial not seen yet")
+	_check(_modal_count() == 1, "first launch: the tutorial offer is open (%d modals)" % _modal_count())
+	var host := get_tree().get_first_node_in_group("modal_host")
+	var skip := _button_in(host, "SKIP")
+	_check(skip != null, "first launch: SKIP button")
+	if skip != null:
+		skip.pressed.emit()
+	await _frames(2)
+	_check(_modal_count() == 0, "first launch: SKIP closes the offer")
+	_check(Meta.tutorial_seen(), "first launch: SKIP marks the tutorial as seen")
+	# Reopening the menu doesn't offer it again.
+	Game.quit_to_menu()
+	await _frames(3)
+	_check(_modal_count() == 0, "second visit: no tutorial offer")
+
+
+## Plays the practice round the way a player would, checking the fixed set-up, that only
+## the outlined moves are allowed, the seal, the spread, scoring and the finish.
+func _tutorial() -> void:
+	var runs_before := Meta.runs()
+	var finished := [false]
+	var on_finish := func() -> void: finished[0] = true
+	Game.tutorial_finished.connect(on_finish)
+
+	Game.start_tutorial()
+	await _frames(3)
+	var t := Game.tutorial
+	_check(t != null and Game.state == GameData.State.PLACEMENT, "tutorial: starts in placement")
+	if t == null:
+		return
+	var letters := ""
+	for tile: Tile in Game.hand.tiles:
+		letters += tile.letter
+	_check(letters == Tutorial.HAND, "tutorial: fixed hand (%s)" % letters)
+	_check(Game.board.ink_cells().size() == 2 and Game.board.is_ink(Tutorial.SEAL_BLOT)
+		and Game.board.is_ink(Tutorial.OPEN_BLOT), "tutorial: two blots in their set places")
+	_check(Game.run.current_target() == Tutorial.TARGET, "tutorial: target")
+	_check(Game.run.lexicons.size() == 1 and Game.run.lexicons[0] == Tutorial.LEXICON, "tutorial: one Lexicon")
+	_check(_find("TutorialCoach") != null, "tutorial: coach on the game screen")
+
+	# Explanation steps: nothing can be placed and NEXT moves on.
+	_check(t.current()["id"] == "welcome", "tutorial: opens on the welcome step")
+	_check(not Game.place_from_hand(_hand_tile("p"), Vector2i(6, 8)), "tutorial: no placing during an explanation")
+	Game.tutorial_next()
+	Game.tutorial_next()
+	_check(t.current()["id"] == "first_word", "tutorial: first_word step (%s)" % t.current()["id"])
+	Game.tutorial_next()
+	_check(t.current()["id"] == "first_word", "tutorial: NEXT does nothing while a move is wanted")
+
+	# Only the outlined squares, with the right letters.
+	_check(not Game.place_from_hand(_hand_tile("e"), Vector2i(6, 8)), "tutorial: wrong letter refused")
+	_check(not Game.place_from_hand(_hand_tile("p"), Vector2i(5, 8)), "tutorial: square off the outline refused")
+	Game.submit_play()
+	_check(t.current()["id"] == "first_word", "tutorial: PLAY refused before the word is placed")
+	for cell: Vector2i in t.ghost():
+		_check(Game.place_from_hand(_hand_tile(str(t.ghost()[cell])), cell), "tutorial: place %s" % t.ghost()[cell])
+	_check(t.is_ready(Game.board), "tutorial: PLANE in place")
+	Game.toggle_redraw_mode()
+	_check(not Game.redraw_mode, "tutorial: reshuffle is off")
+	Game.end_round()
+	_check(Game.state == GameData.State.PLACEMENT, "tutorial: END ROUND refused before its step")
+	Game.submit_play()
+	await _frames(2)
+	_check(t.current()["id"] == "ink", "tutorial: PLANE played, ink step (%s)" % t.current()["id"])
+	_check(Game.board.ink_cells().size() == 2, "tutorial: no spread after the first play")
+	_check(Game.spreads_after_next_play(), "tutorial: the spread is due after the next play")
+
+	Game.tutorial_next()
+	Game.tutorial_next()
+	_check(t.current()["id"] == "seal", "tutorial: seal step (%s)" % t.current()["id"])
+	for cell: Vector2i in t.ghost():
+		_check(Game.place_from_hand(_hand_tile(str(t.ghost()[cell])), cell), "tutorial: place %s" % t.ghost()[cell])
+	var preview := Game.evaluate_round()
+	_check(int(Game.ink_summary(preview["ink"])["sealed"]) == 1, "tutorial: TEA seals the blot in the preview")
+	var tea_sealed := false
+	for ws: Scorer.WordScore in (preview["result"] as Scorer.Result).words:
+		if ws.text == "tea":
+			tea_sealed = ws.seals == 1
+	_check(tea_sealed, "tutorial: TEA scores the seal")
+	Game.submit_play()
+	await _frames(2)
+	_check(t.current()["id"] == "spread", "tutorial: spread step (%s)" % t.current()["id"])
+	_check(Game.board.is_ink(Tutorial.OPEN_BLOT_NEXT) and Game.board.ink_cells().size() == 3,
+		"tutorial: the open blot crept onto its next square")
+
+	Game.tutorial_next()
+	Game.tutorial_next()
+	_check(t.current()["id"] == "end", "tutorial: end step (%s)" % t.current()["id"])
+	var projected := Game.run.score + (Game.evaluate_round()["result"] as Scorer.Result).total
+	_check(projected >= Tutorial.TARGET, "tutorial: PLANE + TEA pass the target (%d)" % projected)
+	print("    tutorial round projects %d against %d" % [projected, Tutorial.TARGET])
+	Game.end_round()
+	await _frames(2)
+	_check(t.current()["id"] == "scoring", "tutorial: scoring step")
+	_check(_find("TutorialCoach") != null, "tutorial: coach on the scoring screen")
+	await _finish_scoring()
+	_check(finished[0], "tutorial: finishing emits tutorial_finished")
+	_check(_modal_count() == 1, "tutorial: the wrap-up dialog is open")
+	var host := get_tree().get_first_node_in_group("modal_host")
+	var start := _button_in(host, "START A RUN")
+	_check(start != null, "tutorial: START A RUN button")
+	if start != null:
+		start.pressed.emit()
+	await _frames(3)
+	_check(Game.tutorial == null and Game.run_active, "tutorial: START A RUN begins a real run")
+	_check(Game.run.current_target() != Tutorial.TARGET or Game.run.target_override == 0,
+		"tutorial: the real run uses the real targets")
+	_check(Meta.runs() == runs_before, "tutorial: the practice round isn't counted as a run")
+	Game.tutorial_finished.disconnect(on_finish)
+
+	# Skipping part-way returns to the menu.
+	Game.start_tutorial()
+	await _frames(2)
+	Game.skip_tutorial()
+	await _frames(2)
+	_check(Game.tutorial == null and Game.state == GameData.State.MAIN_MENU, "tutorial: skip returns to the menu")
+
 func _visit_menu_pages() -> void:
 	var menu := _find("MainMenu")
 	_check(menu != null, "main menu missing")

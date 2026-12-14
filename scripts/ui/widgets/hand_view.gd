@@ -29,6 +29,19 @@ func _ready() -> void:
 	refresh()
 
 
+func _process(_delta: float) -> void:
+	if Game.tutorial == null:
+		return
+	for tv: TileView in _views:   # the tutorial's hint outline pulses
+		if is_instance_valid(tv) and tv.hinted:
+			tv.queue_redraw()
+
+
+## The row of tiles on screen (global coordinates), for the tutorial spotlight.
+func tiles_rect() -> Rect2:
+	return _row.get_global_rect()
+
+
 ## Full-size tiles unless the hand is too wide for the space, then scaled down to fit.
 func _tile_size() -> Vector2:
 	# Size for a full hand, so tiles don't change size as they are played.
@@ -72,10 +85,16 @@ func refresh() -> void:
 
 
 func _refresh_states() -> void:
+	var needed: Array[String] = []
+	if Game.tutorial != null:
+		needed = Game.tutorial.letters_needed(Game.board)
 	for tv: TileView in _views:
 		if not is_instance_valid(tv):
 			continue
 		var t := tv.tile
+		tv.hinted = needed.has(t.letter)
+		if tv.hinted:
+			needed.erase(t.letter)
 		tv.chips = Game.display_chips(t.letter)
 		tv.selected = Game.selected_tile == t
 		tv.marked = Game.redraw_selection.has(t)

@@ -6,6 +6,7 @@ extends Control
 var _page_host: Control
 var _page: Control
 var _page_name: String = ""
+var _welcome: Control
 
 
 func _ready() -> void:
@@ -14,6 +15,8 @@ func _ready() -> void:
 	UIKit.full_rect(_page_host)
 	add_child(_page_host)
 	show_page("landing")
+	if not Meta.tutorial_seen():
+		_offer_tutorial.call_deferred()
 
 
 func show_page(page_name: String) -> void:
@@ -122,6 +125,7 @@ func _build_landing() -> Control:
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var entries := [
 		["NEW RUN", "ConfirmButton", "modes"],
+		["TUTORIAL", "SecondaryButton", "tutorial"],
 		["SCHOLARS", "SecondaryButton", "scholars"],
 		["THE INDEX", "SecondaryButton", "index"],
 		["HOW TO PLAY", "SecondaryButton", "howto"],
@@ -129,7 +133,11 @@ func _build_landing() -> Control:
 	]
 	for e: Array in entries:
 		var b := UIKit.button(str(e[0]), str(e[1]), 380, 24)
-		b.pressed.connect(show_page.bind(str(e[2])))
+		if str(e[2]) == "tutorial":
+			b.tooltip_text = "A short guided practice round: placing words, scoring and the ink."
+			b.pressed.connect(Game.start_tutorial)
+		else:
+			b.pressed.connect(show_page.bind(str(e[2])))
 		buttons.add_child(b)
 	if not OS.has_feature("web"):
 		var quit := UIKit.button("QUIT", "DangerButton", 380, 24)
@@ -148,6 +156,33 @@ func _build_landing() -> Control:
 	credit.offset_bottom = -16
 	root.add_child(credit)
 	return root
+
+
+# ── First launch ──────────────────────────────────────────────────────────────
+## New players are offered the practice round once. Either answer counts as seen; the
+## TUTORIAL button replays it.
+func _offer_tutorial() -> void:
+	if UIKit.is_modal_open(self):
+		return
+	var col := UIKit.vbox(16)
+	col.custom_minimum_size.x = 560
+	col.add_child(UIKit.label("WELCOME", "TitleLabel", 60, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	col.add_child(UIKit.wrap_label("New here? A two-minute practice round shows you how words score and how to beat the ink.",
+		"", 21, UIKit.TEXT_2, HORIZONTAL_ALIGNMENT_CENTER))
+	col.add_child(UIKit.gap(6))
+	var play := UIKit.button("PLAY THE TUTORIAL", "ConfirmButton", 0, 24)
+	play.pressed.connect(func() -> void:
+		UIKit.close_modal(_welcome)
+		Game.start_tutorial())
+	col.add_child(play)
+	var skip := UIKit.button("SKIP", "SecondaryButton", 0, 20)
+	skip.pressed.connect(func() -> void:
+		Meta.set_tutorial_seen()
+		UIKit.close_modal(_welcome))
+	col.add_child(skip)
+	col.add_child(UIKit.label("You can replay it any time from the main menu.", "MutedLabel", 15,
+		Color.TRANSPARENT, HORIZONTAL_ALIGNMENT_CENTER))
+	_welcome = UIKit.open_modal(self, col)
 
 
 # ── Modes ─────────────────────────────────────────────────────────────────────
@@ -382,7 +417,9 @@ func _letter_cell(letter: String) -> Control:
 
 
 # ── How to play ───────────────────────────────────────────────────────────────
-const HOWTO := """[font_size=22][b]The goal[/b][/font_size]
+const HOWTO := """[color=#ffe140]New here? [b]TUTORIAL[/b] on the main menu plays a two-minute guided round.[/color]
+
+[font_size=22][b]The goal[/b][/font_size]
 Each Chapter has three rounds: an [b]Exercise[/b], a [b]Test[/b] and an [b]Exam[/b]. Score at least the target in each round to move on. Clear every Chapter to win the run.
 
 [font_size=22][b]Playing words[/b][/font_size]

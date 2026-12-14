@@ -6,6 +6,10 @@
 ##        → fail: lose a Draft → retry the same blind, or GAME_OVER
 ##   Clearing the last Exam of the last Chapter → VICTORY
 ##
+## The tutorial is a one-round run with `tutorial` set: Tutorial fixes the hand and ink and
+## says which moves are allowed; finishing it emits tutorial_finished instead of going on
+## to the shop.
+##
 ## The UI listens to the signals below and calls the public methods; all rules live here
 ## and in scripts/core.
 extends Node
@@ -20,6 +24,8 @@ signal progression_requested(rewards: Dictionary)
 signal life_lost(remaining: int)
 signal play_committed(cells: Array[Vector2i])
 signal ink_spread(cells: Array[Vector2i])
+signal tutorial_changed
+signal tutorial_finished
 
 var state: int = GameData.State.MAIN_MENU
 var run := RunState.new()
@@ -27,6 +33,7 @@ var board := Board.new()
 var hand := Hand.new()
 var shop := Shop.new()
 var run_active: bool = false
+var tutorial: Tutorial = null              ## set while the practice round is running
 
 ## Scoring results for the round that just ended (read by the scoring screen).
 var last_result: Scorer.Result = null
@@ -68,6 +75,7 @@ func start_run(mode_id: String, edition: int = 0) -> void:
 	var mode := GameData.mode(mode_id)
 	if mode.is_empty():
 		mode = GameData.mode("standard")
+	tutorial = null
 	run = RunState.new()
 	run.start(mode, edition, Meta.gold_bonus(), Meta.hand_bonus(), Meta.research_bonuses())
 	run_active = true
@@ -86,7 +94,54 @@ func restart_run() -> void:
 
 func quit_to_menu() -> void:
 	run_active = false
+	tutorial = null
 	change_state(GameData.State.MAIN_MENU)
+
+
+# ── Tutorial ──────────────────────────────────────────────────────────────────
+## Starts the practice round: Standard rules with no meta bonuses, one set Lexicon and a
+## low target. Tutorial deals the fixed hand and ink in _enter_drawing.
+func start_tutorial() -> void:
+	Meta.set_tutorial_seen()
+	run = RunState.new()
+	run.start(GameData.mode("standard"), 0, 0, 0, {})
+	run.is_starter_pick = false
+	run.add_lexicon(Tutorial.LEXICON)
+	run.target_override = Tutorial.TARGET
+	tutorial = Tutorial.new()
+	run_active = true
+	_boss_preview_shown = false
+	pending_flash_radius = -1
+	last_result = null
+	_enter_drawing()
+	tutorial_changed.emit()
+
+
+## The coach's NEXT button.
+func tutorial_next() -> void:
+	if tutorial == null or tutorial.wait() != "next":
+		return
+	_tutorial_advance()
+
+
+func skip_tutorial() -> void:
+	if tutorial != null:
+		quit_to_menu()
+
+
+func _tutorial_advance() -> void:
+	tutorial.advance()
+	tutorial_changed.emit()
+	board_changed.emit()
+	hand_changed.emit()
+
+
+## Can `tile` go on `p` right now? The board's rules, and in the tutorial only the
+## current step's ghost squares.
+func can_place(p: Vector2i, tile: Tile) -> bool:
+	if not board.can_place(p, tile):
+		return false
+	return tutorial == null or tutorial.can_place(p, tile)
 
 
 func _finish_run(won: bool) -> void:
@@ -113,6 +168,8 @@ func _enter_drawing() -> void:
 	# Ellipsis skips the round's first spread.
 	ink_countdown = run.ink_interval() * (2 if run.has_lexicon("ellipsis") else 1)
 	hand.init_round(run.hand_size, run.bonus_redraws)
+	if tutorial != null:
+		tutorial.setup_round(board, hand)
 
 	if run.is_boss() and not _boss_preview_shown:
 		_boss_preview_shown = true
@@ -163,7 +220,7 @@ func select_tile(tile: Tile) -> void:
 func place_from_hand(tile: Tile, p: Vector2i) -> bool:
 	if not can_interact() or redraw_mode or not hand.has(tile):
 		return false
-	if not board.place(p, tile):
+	if not can_place(p, tile) or not board.place(p, tile):
 		return false
 	hand.remove(tile)
 	if selected_tile == tile:
@@ -191,7 +248,7 @@ func lift_turn_tile(p: Vector2i) -> Tile:
 func drop_lifted(tile: Tile, p: Vector2i) -> bool:
 	if tile == null or tile != lifted_tile:
 		return false
-	if not board.place(p, tile):
+	if not can_place(p, tile) or not board.place(p, tile):
 		return false
 	lifted_tile = null
 	GameAudio.play_place()
@@ -257,6 +314,9 @@ func submit_play() -> void:
 		return
 	if hand.plays_remaining <= 0:
 		return
+	if tutorial != null and not tutorial.can_submit(board):
+		message.emit("Place the outlined letters first.", true)
+		return
 	var shape_error := board.check_turn_shape()
 	if shape_error != "":
 		message.emit(shape_error, true)
@@ -305,12 +365,16 @@ func submit_play() -> void:
 	play_committed.emit(placed_cells)
 	if not spread.is_empty():
 		ink_spread.emit(spread)
+	if tutorial != null:
+		_tutorial_advance()
 	if hand.plays_remaining <= 0:
 		end_round()
 
 
 func end_round() -> void:
 	if not can_interact():
+		return
+	if tutorial != null and tutorial.wait() != "end_round":
 		return
 	_exit_redraw_mode()
 	recall_all()
@@ -322,7 +386,11 @@ func end_round() -> void:
 	for ws: Scorer.WordScore in last_result.words:
 		run.register_scored_word(ws.text, ws.score)
 	run.score += last_result.total
+	if tutorial != null:
+		tutorial.advance()
 	change_state(GameData.State.SCORING)
+	if tutorial != null:
+		tutorial_changed.emit()
 
 
 # ── Ink ───────────────────────────────────────────────────────────────────────
@@ -432,6 +500,11 @@ func evaluate_round() -> Dictionary:
 func on_scoring_complete() -> void:
 	if state != GameData.State.SCORING:
 		return
+	if tutorial != null:
+		# The practice round ends here; main offers a real run or the menu.
+		run_active = false
+		tutorial_finished.emit()
+		return
 	if run.score >= run.current_target():
 		# Passing the final Exam wins the run straight away (no shop or pick first).
 		if run.is_boss() and not run.infinite and run.ante >= run.max_antes:
@@ -455,6 +528,9 @@ func on_scoring_complete() -> void:
 # ── Redraw (Reshuffle) ────────────────────────────────────────────────────────
 func toggle_redraw_mode() -> void:
 	if not can_interact():
+		return
+	if tutorial != null:
+		message.emit("Reshuffling is off in the practice round.", true)
 		return
 	if redraw_mode:
 		_exit_redraw_mode()
