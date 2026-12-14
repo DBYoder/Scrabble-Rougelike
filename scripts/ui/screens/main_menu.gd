@@ -167,7 +167,7 @@ func _offer_tutorial() -> void:
 	var col := UIKit.vbox(16)
 	col.custom_minimum_size.x = 560
 	col.add_child(UIKit.label("WELCOME", "TitleLabel", 60, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-	col.add_child(UIKit.wrap_label("New here? A two-minute practice round shows you how words score and how to beat the ink.",
+	col.add_child(UIKit.wrap_label("New here? Play a practice round and learn how to beat the ink.",
 		"", 21, UIKit.TEXT_2, HORIZONTAL_ALIGNMENT_CENTER))
 	col.add_child(UIKit.gap(6))
 	var play := UIKit.button("PLAY THE TUTORIAL", "ConfirmButton", 0, 24)
