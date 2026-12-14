@@ -85,20 +85,26 @@ func _run() -> void:
 	Game.run.featured_letter = "r"
 	Game.hud_changed.emit()
 
-	# Build a board: one committed word, one word in progress
-	_set_hand("crowned")
-	_place_word("crown", Vector2i(4, 6), true)
+	# Build a board with ink: a blot on the centre row about to be sealed against CROWN,
+	# one creeping up beside RIDE (smudging it) and one coming down from the top.
+	var c := Board.CENTER
+	Game.board.clear_ink()
+	for off: Vector2i in [Vector2i(5, 0), Vector2i(-2, 4), Vector2i(2, -5)]:
+		Game.board.set_ink(c + off)
+	Game.board_changed.emit()
+	_set_hand("crownedlai")
+	_place_word("crown", c + Vector2i(-2, 0), true)
 	Game.submit_play()
-	_set_hand("aeidtsq")
+	_set_hand("aeidtsqlop")
 	await get_tree().process_frame
-	_place_word("ide", Vector2i(5, 7), false)  # hangs off the R of CROWN: RIDE
-	_set_hand("aetsqlp")
+	_place_word("ide", c + Vector2i(-1, 1), false)  # hangs off the R of CROWN: RIDE
+	_set_hand("aetsqlpour")
 	Game.select_tile(Game.hand.tiles[2])
-	await _shot("05_game_screen", 30)
+	await _shot("05_game_screen", 40)
 
 	Game.recall_all()
 	Game.select_tile(Game.hand.tiles[2])
-	_place_word("des", Vector2i(6, 7), false)  # hangs off the O of CROWN: ODES
+	_place_word("des", c + Vector2i(0, 1), false)  # hangs off the O of CROWN: ODES
 	Game.submit_play()
 	Game.run.score = 20
 	Game.end_round()

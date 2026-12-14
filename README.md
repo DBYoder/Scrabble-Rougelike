@@ -1,13 +1,15 @@
 # Crossword Roguelike (Godot 4)
 
-A roguelike word game: build crosswords on a growing board, stack **Lexicon** effects
-for big *chips × mult* scores and pass each Chapter's Exercise, Test and Exam.
+A roguelike word game: build crosswords on a growing board while blots of ink creep in
+from the edges, wall the ink in with your words, stack **Lexicon** effects for big
+*chips × mult* scores and pass each Chapter's Exercise, Test and Exam.
 
 ![Game screen](docs/screenshot_game.png)
 
-This is a GDScript rebuild of the original Unity project. It keeps the same game loop,
-rules, numbers and assets: letter tiles, board cells, the lo-fi soundtrack, the wood
-"clack" sound effects and the Collins Scrabble Words list.
+This is a GDScript rebuild of the original Unity project. It keeps its assets (letter
+tiles, board cells, the lo-fi soundtrack, the wood "clack" sound effects and the Collins
+Scrabble Words list) and its run structure, then adds the ink and a bigger hand and board
+(see [Differences from the Unity version](#differences-from-the-unity-version)).
 
 ## Running it
 
@@ -39,11 +41,13 @@ option back on.
 `tests/smoke_test.tscn` boots the real UI headless and plays through the game via the
 `Game` API. It covers:
 
+* the ink rules on hand-built boards: where ink spreads, when a blot seals, and the ×2 / ×½ scoring (plus Blotter, Redaction and Indelible ink)
 * every menu page
-* a full Standard run to victory: starter pick, word plays, scoring, shop, Lexicon picks, Exams and board growth
+* a full Standard run to victory: starter pick, word plays, ink spreading as previewed, scoring, shop, Lexicon picks, Exams, hand and board growth
 * a lost run
-* a round with all 27 Lexicons active
+* a round with all 30 Lexicons active
 * a round in every mode
+* a round with Ellipsis holding the ink back
 
 ```bash
 godot --headless --path . res://tests/smoke_test.tscn
@@ -65,22 +69,31 @@ run it under `xvfb-run`. Set `SHOT_DIR` to choose the output folder.
   * The first word must cover the centre star.
   * Later plays must connect to the words already on the board.
 * **PLAY WORD** locks a play in. Every new word must be in the dictionary, and you get 5 plays per round.
+* You hold **10 tiles**, plus one more for every Exam you clear (up to 14).
 * **RESHUFFLE** swaps any tiles in your hand for new ones from the bag (3 per round).
+* **Ink.** Every round starts with blots of ink on the board (2 or 3, more in later chapters).
+  * After each play, every blot creeps toward the centre. It always moves onto the open square nearest the middle, one square per play (two from Chapter 4).
+  * The squares it will take next show a faint, dashed stain.
+  * Tiles block ink, and you can't place tiles on it. Ink that covers a bonus square ruins it.
+  * A blot with nowhere left to go is **sealed** and gets a wax seal.
+  * Words touching a sealed blot score **×2**. Words touching a blot that can still spread are **smudged** and score **×½**.
+  * The board and the score preview always show the ink as it will be after you play the tiles you've placed.
 * **END ROUND** (or running out of plays) scores every word on the board as **chips × mult**.
   * DL/TL squares multiply a letter's chips.
   * DW/TW squares multiply the whole word.
+  * Then the ink factors apply.
 * Missing a target costs a **Draft** (a life) and you replay the round. Lose them all and the run ends.
 * Passing a round earns gold.
   * Spend it in the **Bookshop** on Lexicons (up to 5) and supplies.
   * Then take a free Lexicon.
-* Every **Exam** has a twist (no short words, worthless vowels, ...). Clearing one grows the board, from 9×9 to 11×11 to 13×13.
+* Every **Exam** has a twist: no short words, worthless vowels, a Flood (ink spreads twice as fast), Indelible ink (it can't be sealed) and more. Clearing an Exam adds a tile to your hand and, for the first two, grows the board from 13×13 to 15×15 to 17×17.
 * Runs earn **Folios**. Spend them in **The Index** on:
   * permanent upgrades
   * Etymology (letter research)
 * Winning discovers new Lexicon tiers, unlocks **Scholars** (alternate modes) and their harder **Editions**.
 
 **Controls:** Enter = play word, Esc = recall tiles / cancel reshuffle, right-click a
-blue tile = recall it, drag tiles within the hand to reorder them.
+blue tile = recall it, drag tiles within the hand to reorder them, hover over ink for details.
 
 ## Project layout
 
@@ -118,7 +131,17 @@ To rebalance, edit `scripts/data/game_data.gd`. It holds every number the game u
 
 ## Differences from the Unity version
 
-The rules and numbers are carried over as they were. The changes are:
+**The ink is new**, and so are its Lexicons (Blotter, Redaction, Ellipsis) and Exams
+(Flood, Indelible ink). It was added after the port to give each round a board that
+fights back.
+
+**Bigger hand and board.**
+* The hand starts at 10 tiles (Unity: 7) and grows by one per Exam, not per round.
+* The board starts at 13×13 and grows to 17×17 (Unity: 9×9 to 13×13), with a new bonus-square layout.
+* The bag holds about 140 tiles, and the early targets are higher to match.
+* These numbers are a first guess and need playtesting.
+
+The other changes from the port are:
 
 * **Pangram works.**
   * Unity only gave the +50 chips if your hand was empty *at scoring time*. That almost never happens, because the hand refills after every play.

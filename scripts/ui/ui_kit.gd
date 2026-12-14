@@ -43,6 +43,11 @@ const CELL_TL := Color(0.60, 0.78, 0.62)
 const CELL_DL := Color(0.851, 0.859, 0.737)
 const HIGHLIGHT := Color(0.97, 0.88, 0.40)
 
+# Ink
+const INK := Color(0.09, 0.09, 0.17)          ## a blot that can still spread
+const INK_SEALED := Color(0.17, 0.12, 0.20)   ## a sealed blot
+const WAX := Color(0.72, 0.20, 0.25)          ## the seal on a sealed blot
+
 const TIER_COLORS := [Color("9fb7a3"), Color("8fb0d9"), Color("d5a6e6")]
 
 # ── Fonts ─────────────────────────────────────────────────────────────────────

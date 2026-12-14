@@ -1,5 +1,5 @@
-## In-round screen: HUD, round score and live preview on the left, the board and hand in
-## the middle, Lexicons and the Exam rule on the right.
+## In-round screen: HUD, round score, ink status and live preview on the left, the board
+## and hand in the middle, Lexicons and the Exam rule on the right.
 ## Keys: Enter = play word (or confirm reshuffle), Esc = recall tiles / cancel reshuffle.
 class_name GameScreen
 extends Control
@@ -15,6 +15,9 @@ var _target_label: Label
 var _progress: ProgressBar
 var _plays_label: Label
 var _reshuffle_label: Label
+var _ink_speed_label: Label
+var _ink_count_label: RichTextLabel
+var _ink_rule_label: Label
 var _preview: RichTextLabel
 var _play_btn: Button
 var _recall_btn: Button
@@ -22,6 +25,9 @@ var _reshuffle_btn: Button
 var _confirm_btn: Button
 var _end_btn: Button
 var _hint: Label
+var _note: String = ""                  ## latest Game.message, shown in the hint line for a moment
+var _note_is_error: bool = false
+var _note_timer: Timer
 var _lex_header: Label
 var _lex_list: VBoxContainer
 var _shown_lexicons: Array[String] = []
@@ -51,6 +57,13 @@ func _ready() -> void:
 	Game.hand_changed.connect(_update)
 	Game.hud_changed.connect(_update)
 	Game.play_committed.connect(_board.pulse_cells)
+	Game.message.connect(_on_message)
+	_note_timer = Timer.new()
+	_note_timer.one_shot = true
+	_note_timer.timeout.connect(func() -> void:
+		_note = ""
+		_update())
+	add_child(_note_timer)
 	_update()
 
 	if Game.pending_flash_radius >= 0:
@@ -99,6 +112,23 @@ func _build_left() -> Control:
 	_reshuffle_label = UIKit.label("", "StatLabel", 22)
 	grid.add_child(_reshuffle_label)
 	col.add_child(stats)
+
+	var ink_card := UIKit.panel("DarkCard")
+	var ic := UIKit.vbox(4)
+	ink_card.add_child(ic)
+	ic.add_child(UIKit.label("INK", "MutedLabel", 16, UIKit.TEXT_2))
+	_ink_speed_label = UIKit.wrap_label("", "StatLabel", 18)
+	ic.add_child(_ink_speed_label)
+	_ink_count_label = RichTextLabel.new()
+	_ink_count_label.bbcode_enabled = true
+	_ink_count_label.fit_content = true
+	_ink_count_label.scroll_active = false
+	_ink_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ink_count_label.add_theme_font_size_override("normal_font_size", 18)
+	ic.add_child(_ink_count_label)
+	_ink_rule_label = UIKit.wrap_label("", "MutedLabel", 15)
+	ic.add_child(_ink_rule_label)
+	col.add_child(ink_card)
 
 	var preview_panel := UIKit.panel("Sidebar")
 	preview_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -201,6 +231,7 @@ func _update() -> void:
 	_plays_label.text = "%d / %d" % [hand.plays_remaining, GameData.MAX_WORD_PLAYS]
 	_reshuffle_label.text = str(hand.redraws_remaining)
 	_preview.text = _preview_bbcode(outcome)
+	_update_ink(outcome["ink"])
 
 	var has_turn := Game.board.has_turn_tiles()
 	_play_btn.disabled = not interact or Game.redraw_mode or not has_turn
@@ -216,7 +247,11 @@ func _update() -> void:
 		_reshuffle_btn.text = "RESHUFFLE (%d)" % hand.redraws_remaining
 		_reshuffle_btn.disabled = not interact or hand.redraws_remaining < Game.redraw_cost()
 
-	if Game.redraw_mode:
+	_hint.remove_theme_color_override("font_color")
+	if _note != "":
+		_hint.text = _note
+		_hint.add_theme_color_override("font_color", UIKit.FAIL if _note_is_error else UIKit.PASS)
+	elif Game.redraw_mode:
 		var cost := Game.redraw_cost()
 		_hint.text = "Click the tiles to swap out, then press SWAP. Costs %d reshuffle%s." % [cost, "" if cost == 1 else "s"]
 	elif Game.selected_tile != null:
@@ -231,6 +266,26 @@ func _update() -> void:
 	_exam_card.visible = boss != GameData.Boss.NONE
 	_exam_name.text = GameData.boss_name(boss)
 	_exam_desc.text = GameData.boss_desc(boss)
+
+
+func _update_ink(ink: Dictionary) -> void:
+	var speed := Game.ink_speed()
+	if speed == 0:
+		_ink_speed_label.text = "Held back until after your first play"
+	else:
+		_ink_speed_label.text = "Spreads %d square%s per blot after each play" % [speed, "" if speed == 1 else "s"]
+	var summary := Game.ink_summary(ink)
+	var indelible := Game.run.boss_modifier() == GameData.Boss.INDELIBLE
+	if indelible:
+		_ink_count_label.text = "[color=#%s]%d blot%s[/color]" % [UIKit.FAIL.to_html(false),
+			summary["open"], "" if int(summary["open"]) == 1 else "s"]
+		_ink_rule_label.text = "Indelible: ink can't be sealed. Words touching it score ×½."
+		return
+	_ink_count_label.text = "[color=#%s]Sealed %d[/color]   ·   [color=#%s]Open %d[/color]" % [
+		UIKit.PASS.to_html(false), summary["sealed"], UIKit.FAIL.to_html(false), summary["open"]]
+	var seal := Scorer.fmt_factor(GameData.INK_BLOTTER_MULT if Game.run.has_lexicon("blotter") else GameData.INK_SEAL_MULT)
+	_ink_rule_label.text = "Ink creeps toward the centre; tiles block it. Wall a blot in to seal it. " + \
+		"Words touching sealed ink score ×%s, open ink ×½." % seal
 
 
 func _refresh_lexicons() -> void:
@@ -283,6 +338,14 @@ func _preview_bbcode(outcome: Dictionary) -> String:
 	lines.append("")
 	lines.append("[b]Round total: [color=#%s]%s[/color][/b]" % [gold_hex, UIKit.format_number(result.total)])
 	return "\n".join(lines)
+
+
+## Game messages ("Played CAT", "Not in the dictionary: ...") replace the hint for a moment.
+func _on_message(text: String, is_error: bool) -> void:
+	_note = text
+	_note_is_error = is_error
+	_note_timer.start(3.0 if is_error else 2.2)
+	_update()
 
 
 # ── Keys ──────────────────────────────────────────────────────────────────────

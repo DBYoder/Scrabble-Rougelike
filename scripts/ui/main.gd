@@ -112,6 +112,8 @@ func _build_toast() -> void:
 
 
 func show_toast(text: String, is_error: bool = false) -> void:
+	if _screen_kind == "game" and Game.state == GameData.State.PLACEMENT:
+		return   # the game screen shows messages in its hint line, clear of the board
 	_toast_label.text = text
 	_toast_label.add_theme_color_override("font_color", UIKit.FAIL if is_error else UIKit.PASS)
 	if _toast_tween != null:
@@ -141,6 +143,9 @@ func _show_boss_preview() -> void:
 	col.add_child(UIKit.gap(6))
 	col.add_child(UIKit.label("Target: %s" % UIKit.format_number(run.current_target()), "StatLabel", 26,
 		UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	var speed := run.ink_speed()
+	col.add_child(UIKit.label("Ink: %d blots, spreading %d square%s per play" % [run.ink_blots(), speed,
+		"" if speed == 1 else "s"], "SubLabel", 20, Color.TRANSPARENT, HORIZONTAL_ALIGNMENT_CENTER))
 	col.add_child(UIKit.label("Clear it to grow the board and earn %d gold." % run.current_gold_reward(),
 		"MutedLabel", 0, Color.TRANSPARENT, HORIZONTAL_ALIGNMENT_CENTER))
 	col.add_child(UIKit.gap(8))

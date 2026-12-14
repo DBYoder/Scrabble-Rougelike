@@ -1,5 +1,6 @@
 ## The player's hand: a centred row of TileViews. Accepts tiles dragged back from the
-## board, and reorders when a hand tile is dropped onto another position.
+## board, and reorders when a hand tile is dropped onto another position. Tiles shrink
+## when a big hand would not fit at full size.
 class_name HandView
 extends Control
 
@@ -8,6 +9,7 @@ const SEPARATION := 10
 var _row: HBoxContainer
 var _views: Array[TileView] = []
 var _shown_ids: PackedInt64Array = PackedInt64Array()
+var _shown_size: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -23,7 +25,20 @@ func _ready() -> void:
 	# Deferred so a TileView is never freed while its own input or drop handler runs.
 	Game.hand_changed.connect(refresh, CONNECT_DEFERRED)
 	Game.hud_changed.connect(_refresh_states, CONNECT_DEFERRED)
+	resized.connect(refresh, CONNECT_DEFERRED)
 	refresh()
+
+
+## Full-size tiles unless the hand is too wide for the space, then scaled down to fit.
+func _tile_size() -> Vector2:
+	# Size for a full hand, so tiles don't change size as they are played.
+	var n := maxi(1, maxi(Game.run.hand_size, Game.hand.tiles.size()))
+	var avail := size.x - 16.0
+	if avail <= 0.0:
+		return TileView.HAND_SIZE
+	var w := minf(TileView.HAND_SIZE.x, (avail - SEPARATION * (n - 1)) / n)
+	w = maxf(w, 40.0)
+	return (TileView.HAND_SIZE * (w / TileView.HAND_SIZE.x)).floor()
 
 
 ## Rebuilds the row if the tiles changed; otherwise just updates highlight states.
@@ -31,9 +46,11 @@ func refresh() -> void:
 	var ids := PackedInt64Array()
 	for t: Tile in Game.hand.tiles:
 		ids.append(t.id)
-	if ids == _shown_ids:
+	var tile_size := _tile_size()
+	if ids == _shown_ids and tile_size == _shown_size:
 		_refresh_states()
 		return
+	_shown_size = tile_size
 	var previous := {}
 	for id in _shown_ids:
 		previous[id] = true
@@ -43,7 +60,7 @@ func refresh() -> void:
 	var delay := 0.0
 	for t: Tile in Game.hand.tiles:
 		var tv := TileView.new()
-		tv.setup(t, Game.display_chips(t.letter))
+		tv.setup(t, Game.display_chips(t.letter), tile_size)
 		tv.drop_target = self
 		tv.clicked.connect(_on_tile_clicked)
 		_row.add_child(tv)

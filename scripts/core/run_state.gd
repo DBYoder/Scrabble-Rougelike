@@ -17,8 +17,8 @@ var blind: int = 0                ## 0 Exercise, 1 Test, 2 Exam (boss)
 var lives: int = 3                ## "Drafts"
 var gold: int = 0
 var score: int = 0                ## score banked toward the current blind
-var hand_size: int = 7
-var radius: int = 4
+var hand_size: int = 10
+var radius: int = 6
 var exams_cleared: int = 0
 
 var lexicons: Array[String] = []
@@ -152,7 +152,6 @@ func chapter_label() -> String:
 ## Moves to the next blind (or chapter). Returns false when the run has been won.
 func advance_blind() -> bool:
 	score = 0
-	hand_size = mini(hand_size + 1, GameData.MAX_HAND_SIZE)
 	blind += 1
 	if blind > 2:
 		blind = 0
@@ -163,9 +162,11 @@ func advance_blind() -> bool:
 	return true
 
 
-## Called after an Exam is cleared: grows the open board at the mode's thresholds.
+## Called after an Exam is cleared: one more tile in hand, and the open board grows at
+## the mode's thresholds.
 func on_exam_cleared() -> Dictionary:
 	exams_cleared += 1
+	hand_size = mini(hand_size + 1, GameData.MAX_HAND_SIZE)
 	var prev_radius := radius
 	var expand_at: Array = mode.get("board_expand_at", [1, 2])
 	if radius < Board.CENTER.x and expand_at.has(exams_cleared):
@@ -178,6 +179,25 @@ func on_exam_cleared() -> Dictionary:
 		"new_size": radius * 2 + 1,
 		"hand_size": hand_size,
 	}
+
+
+# ── Ink ───────────────────────────────────────────────────────────────────────
+## Blots of ink at the start of this round: 2 / 3 / 3 for Exercise / Test / Exam, one
+## more every two chapters, and fewer on boards smaller than 13×13.
+func ink_blots() -> int:
+	var n: int = GameData.INK_BASE_BLOTS[blind] + floori((ante - 1) / 2.0)
+	var side := radius * 2 + 1
+	if side < 13:
+		n = maxi(1, roundi(n * side * side / 169.0))
+	return mini(n, 8)
+
+
+## Cells each blot creeps per spread: 1, or 2 from Chapter 4. The Flood Exam doubles it.
+func ink_speed() -> int:
+	var speed := 1 if ante < 4 else 2
+	if boss_modifier() == GameData.Boss.FLOOD:
+		speed *= 2
+	return speed
 
 
 # ── Lives & gold ──────────────────────────────────────────────────────────────

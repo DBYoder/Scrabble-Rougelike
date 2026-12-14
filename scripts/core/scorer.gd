@@ -3,7 +3,9 @@
 ##
 ## Word score = round(chips × mult × cell-word multiplier)
 ##   chips: per-letter chips (after DL/TL and letter effects) + flat chip bonuses
-##   mult:  starts at 1.0; Lexicons add (+) or multiply (×) in a fixed order
+##   mult:  starts at 1.0; Lexicons add (+) or multiply (×) in a fixed order; last of
+##          all, ink: ×2 for each sealed blot the word touches, ×0.5 if it touches a
+##          blot that can still spread (smudged)
 class_name Scorer
 extends RefCounted
 
@@ -18,6 +20,8 @@ class WordScore:
 	var letter_chips: Array[int] = []   ## per-letter base chips, for display
 	var bonuses: Array[String] = []
 	var effects: Array[String] = []     ## Lexicon ids that fired
+	var smudged: bool = false           ## touches a blot that can still spread
+	var seals: int = 0                  ## sealed blots it touches
 
 	func add_effect(id: String) -> void:
 		if not effects.has(id):
@@ -33,8 +37,9 @@ class Result:
 ## Scores `words` (board words plus any earlier-play words that were later extended).
 ## `board_words` are the words currently on the board; crossings are measured against them.
 ## `bingo` is true when a single play this round used GameData.BINGO_TILES+ tiles (Pangram).
+## `ink` is {"blots": Array[Dictionary], "cell_blot": {cell: blot index}} (see Board.blots).
 static func score_words(words: Array[Word], board_words: Array[Word], board: Board,
-		run: RunState, boss: int, bingo: bool) -> Result:
+		run: RunState, boss: int, bingo: bool, ink: Dictionary = {}) -> Result:
 	var result := Result.new()
 	if words.is_empty():
 		return result
@@ -58,6 +63,16 @@ static func score_words(words: Array[Word], board_words: Array[Word], board: Boa
 			if int(counts[length]) >= 2:
 				couplet_lengths[length] = true
 	var anagram_seen := {}
+
+	var ink_blots: Array = ink.get("blots", [])
+	var cell_blot: Dictionary = ink.get("cell_blot", {})
+	var sealing := boss != GameData.Boss.INDELIBLE
+	var sealed_total := 0
+	if sealing:
+		for b: Dictionary in ink_blots:
+			if bool(b["sealed"]):
+				sealed_total += 1
+	var seal_mult := GameData.INK_BLOTTER_MULT if lex.has("blotter") else GameData.INK_SEAL_MULT
 
 	for w: Word in words:
 		var ws := WordScore.new()
@@ -143,6 +158,11 @@ static func score_words(words: Array[Word], board_words: Array[Word], board: Boa
 			chips += comp
 			ws.bonuses.append("Compendium +%d" % comp)
 			ws.add_effect("compendium")
+		if lex.has("redaction") and sealed_total > 0:
+			var red := GameData.INK_REDACTION_CHIPS * sealed_total
+			chips += red
+			ws.bonuses.append("Redaction +%d" % red)
+			ws.add_effect("redaction")
 
 		ws.chips = chips
 
@@ -243,6 +263,25 @@ static func score_words(words: Array[Word], board_words: Array[Word], board: Boa
 			ws.bonuses.append("Lexeme +%.1f×" % lexeme_bonus)
 			ws.add_effect("lexeme")
 
+		# ── Step 3: ink ──────────────────────────────────────────────────────
+		for i: int in _touched_blots(w, cell_blot):
+			if sealing and bool((ink_blots[i] as Dictionary)["sealed"]):
+				ws.seals += 1
+			else:
+				ws.smudged = true
+		if ws.seals > 0:
+			var factor := pow(seal_mult, ws.seals)
+			mult *= factor
+			if ws.seals == 1:
+				ws.bonuses.append("Sealed blot ×%s" % fmt_factor(factor))
+			else:
+				ws.bonuses.append("%d sealed blots ×%s" % [ws.seals, fmt_factor(factor)])
+			if lex.has("blotter"):
+				ws.add_effect("blotter")
+		if ws.smudged:
+			mult *= GameData.INK_SMUDGE_MULT
+			ws.bonuses.append("Smudged by ink ×%s" % fmt_factor(GameData.INK_SMUDGE_MULT))
+
 		ws.mult = mult * cell_word_mult
 		ws.score = roundi(chips * mult * cell_word_mult)
 		result.total += ws.score
@@ -252,6 +291,26 @@ static func score_words(words: Array[Word], board_words: Array[Word], board: Boa
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+## Indexes of the blots that touch (share an edge with) any of the word's tiles.
+static func _touched_blots(word: Word, cell_blot: Dictionary) -> Array[int]:
+	var found: Array[int] = []
+	if cell_blot.is_empty():
+		return found
+	for c: Vector2i in word.cells:
+		for d: Vector2i in Board.DIRS:
+			var n: Vector2i = c + d
+			if cell_blot.has(n):
+				var i: int = cell_blot[n]
+				if not found.has(i):
+					found.append(i)
+	return found
+
+
+## "2" for 2.0, "0.5" for 0.5.
+static func fmt_factor(x: float) -> String:
+	return str(int(x)) if is_equal_approx(x, roundf(x)) else "%.1f" % x
+
+
 ## Cells covered by both a horizontal and a vertical word.
 static func _crossing_cells(board_words: Array[Word]) -> Dictionary:
 	var h := {}

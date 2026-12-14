@@ -26,6 +26,8 @@ func _run() -> void:
 	add_child(_main)
 	await _frames(5)
 
+	print("- ink rules")
+	_ink_rules()
 	print("- menu pages")
 	await _visit_menu_pages()
 	print("- standard run to victory")
@@ -36,6 +38,8 @@ func _run() -> void:
 	await _all_lexicons_score()
 	print("- one round in every mode")
 	await _play_every_mode()
+	print("- Ellipsis holds the ink back")
+	await _ellipsis_round()
 
 	Game.quit_to_menu()
 	await _frames(3)
@@ -44,7 +48,8 @@ func _run() -> void:
 	for player in GameAudio.find_children("*", "AudioStreamPlayer", true, false):
 		(player as AudioStreamPlayer).stop()
 		(player as AudioStreamPlayer).stream = null
-	await _frames(2)
+	# The audio server releases finished playbacks a little later.
+	await get_tree().create_timer(0.3).timeout
 	if _failures.is_empty():
 		print("SMOKE TEST PASSED")
 		get_tree().quit(0)
@@ -152,11 +157,15 @@ func _play_a_word() -> bool:
 				Game.recall_all()
 				return false
 	var plays_before := Game.hand.plays_remaining
+	var ink_before := Game.board.ink_cells().size()
+	var spread := Game.next_spread().size()
 	Game.submit_play()
 	await _frames(2)
 	if Game.hand.plays_remaining == plays_before:
 		Game.recall_all()   # rejected (e.g. side words not in the dictionary)
 		return false
+	_check(Game.board.ink_cells().size() == ink_before + spread,
+		"ink should grow by the previewed spread (%d + %d, got %d)" % [ink_before, spread, Game.board.ink_cells().size()])
 	return true
 
 
@@ -203,6 +212,8 @@ func _play_standard_run_to_victory() -> void:
 			await _frames(2)
 		_check(Game.state == GameData.State.PLACEMENT, "expected PLACEMENT, got %d" % Game.state)
 		_check(_find("GameScreen") != null, "game screen missing")
+		_check(Game.board.ink_cells().size() == Game.run.ink_blots(),
+			"round %d should start with %d blots, got %d" % [rounds, Game.run.ink_blots(), Game.board.ink_cells().size()])
 
 		# Exercise placement helpers on the first round
 		if rounds == 1:
@@ -255,7 +266,8 @@ func _play_standard_run_to_victory() -> void:
 	_check(Game.state == GameData.State.VICTORY, "standard run should end in VICTORY (state %d)" % Game.state)
 	_check(_find("EndScreen") != null, "end screen missing")
 	_check(Game.run.exams_cleared == 6, "6 exams should be cleared, got %d" % Game.run.exams_cleared)
-	_check(Game.board.radius == 6, "board should be fully grown")
+	_check(Game.board.radius == 8, "board should be fully grown")
+	_check(Game.run.hand_size == mini(10 + 5, GameData.MAX_HAND_SIZE), "hand grows with each Exam (got %d)" % Game.run.hand_size)
 	await _frames(3)
 
 
@@ -296,6 +308,95 @@ func _exercise_placement() -> void:
 	_check(_modal_count() == 1, "pause menu open")
 	UIKit.close_modal(bar.get("_pause_overlay"))
 	await _frames(2)
+	await _frames(2)
+
+
+## Board and scorer checks on hand-built positions (no UI).
+func _ink_rules() -> void:
+	var c := Board.CENTER
+	var b := Board.new()
+	b.reset(6)
+	_check(b.open_span() == 13, "board starts 13x13")
+	# CRANE across the centre.
+	for i in 5:
+		b.place(c + Vector2i(i - 2, 0), Tile.new("crane"[i]))
+	b.commit_turn()
+
+	# A blot on the centre row creeps straight in and seals against the word.
+	b.set_ink(c + Vector2i(6, 0))
+	var plan := b.ink_spread_plan(1)
+	_check(plan.size() == 1 and plan[0] == c + Vector2i(5, 0), "ink creeps toward the centre: %s" % [plan])
+	b.add_ink(plan)
+	_check(not bool(b.blots()[0]["sealed"]), "blot should still be open")
+	b.add_ink(b.ink_spread_plan(2))
+	var blots := b.blots()
+	_check(blots.size() == 1 and bool(blots[0]["sealed"]), "blot should seal against the word")
+	_check(b.ink_spread_plan(3).is_empty(), "a sealed blot doesn't spread")
+	_check(not b.can_place(c + Vector2i(3, 0), Tile.new("s")), "no tiles on ink")
+
+	# An off-axis blot takes the open cell nearest the centre.
+	var b2 := Board.new()
+	b2.reset(6)
+	b2.set_ink(c + Vector2i(5, 3))
+	var p2 := b2.ink_spread_plan(1)
+	_check(p2.size() == 1 and p2[0] == c + Vector2i(4, 3), "off-axis ink heads for the centre: %s" % [p2])
+	_check(b2.ink_spread_plan(0).is_empty(), "speed 0 means no spread")
+
+	# Scoring: CRANE (12 chips with C=3) sits on the centre DW. The row blot is sealed.
+	var run := RunState.new()
+	run.start(GameData.mode("standard"), 0, 0, 0, {})
+	var word: Word = null
+	for w: Word in b.get_all_words():
+		if w.text == "crane":
+			word = w
+	_check(word != null, "CRANE on the board")
+	if word == null:
+		return
+	var words: Array[Word] = [word]
+	var plain := Scorer.score_words(words, words, b, run, GameData.Boss.NONE, false).words[0].score
+	_check(plain == 7 * 2, "CRANE without ink scores 14, got %d" % plain)
+	var sealed := Scorer.score_words(words, words, b, run, GameData.Boss.NONE, false, _ink_of(b)).words[0]
+	_check(sealed.seals == 1 and not sealed.smudged and sealed.score == 28, "sealed blot doubles: %d" % sealed.score)
+	# An open blot under the C smudges the word as well (×2 then ×½).
+	b.set_ink(c + Vector2i(-2, 1))
+	var both := Scorer.score_words(words, words, b, run, GameData.Boss.NONE, false, _ink_of(b)).words[0]
+	_check(both.seals == 1 and both.smudged and both.score == 14, "sealed and smudged: %d" % both.score)
+	var indelible := Scorer.score_words(words, words, b, run, GameData.Boss.INDELIBLE, false, _ink_of(b)).words[0]
+	_check(indelible.seals == 0 and indelible.smudged and indelible.score == 7, "indelible ink smudges: %d" % indelible.score)
+	b.set_ink(c + Vector2i(-2, 1), false)
+	run.lexicons.assign(["blotter"])
+	var blotter := Scorer.score_words(words, words, b, run, GameData.Boss.NONE, false, _ink_of(b)).words[0]
+	_check(blotter.score == 42, "Blotter makes a seal ×3: %d" % blotter.score)
+	run.lexicons.assign(["redaction"])
+	var redaction := Scorer.score_words(words, words, b, run, GameData.Boss.NONE, false, _ink_of(b)).words[0]
+	_check(redaction.score == (7 + 15) * 2 * 2, "Redaction adds 15 chips per seal: %d" % redaction.score)
+
+
+func _ink_of(b: Board) -> Dictionary:
+	var blots := b.blots()
+	var cell_blot := {}
+	for i in blots.size():
+		for cell: Vector2i in blots[i]["cells"]:
+			cell_blot[cell] = i
+	return {"blots": blots, "cell_blot": cell_blot}
+
+
+func _ellipsis_round() -> void:
+	Game.start_run("standard")
+	await _frames(2)
+	Game.run.add_lexicon("ellipsis")
+	var pick := Game.upgrade_options[0] if Game.upgrade_options[0] != "ellipsis" else Game.upgrade_options[1]
+	Game.choose_upgrade(pick)
+	await _frames(2)
+	_check(Game.ink_speed() == 0 and Game.next_spread().is_empty(), "Ellipsis: no spread before the first play")
+	var before := Game.board.ink_cells().size()
+	var played := await _play_a_word()
+	_check(played, "Ellipsis round: first word")
+	_check(Game.board.ink_cells().size() == before, "Ellipsis: the first play doesn't spread the ink")
+	_check(Game.ink_speed() == 1, "Ellipsis: the ink moves after that")
+	Game.end_round()
+	await _finish_scoring()
+	Game.quit_to_menu()
 	await _frames(2)
 
 

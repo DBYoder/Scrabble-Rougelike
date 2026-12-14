@@ -1,5 +1,5 @@
 ## The player's hand plus the weighted tile bag it draws from.
-## The bag is rebuilt every round from GameData.LETTERS weights (≈ Scrabble frequencies).
+## The bag is rebuilt every round from GameData.LETTERS weights (about 140 tiles).
 class_name Hand
 extends RefCounted
 
@@ -20,7 +20,7 @@ func init_round(hand_size: int, bonus_redraws: int) -> void:
 func rebuild_bag() -> void:
 	bag.clear()
 	for letter: String in GameData.LETTERS:
-		var copies := maxi(1, roundi(GameData.letter_weight(letter) * 10.0))
+		var copies := maxi(1, roundi(GameData.letter_weight(letter) * GameData.BAG_COPIES))
 		for i in copies:
 			bag.append(Tile.new(letter))
 	bag.shuffle()

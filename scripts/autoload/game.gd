@@ -1,6 +1,7 @@
 ## The game loop state machine (autoload "Game"). Port of the Unity GameManager.
 ##
 ##   MAIN_MENU → [starter Lexicon pick] → DRAWING → PLACEMENT → SCORING
+##   (during PLACEMENT, the ink spreads after every play)
 ##        → pass: SHOP → UPGRADE → next blind (DRAWING)
 ##        → fail: lose a Draft → retry the same blind, or GAME_OVER
 ##   Clearing the last Exam of the last Chapter → VICTORY
@@ -18,6 +19,7 @@ signal boss_preview_requested
 signal progression_requested(rewards: Dictionary)
 signal life_lost(remaining: int)
 signal play_committed(cells: Array[Vector2i])
+signal ink_spread(cells: Array[Vector2i])
 
 var state: int = GameData.State.MAIN_MENU
 var run := RunState.new()
@@ -28,6 +30,7 @@ var run_active: bool = false
 
 ## Scoring results for the round that just ended (read by the scoring screen).
 var last_result: Scorer.Result = null
+var last_ink_summary: Dictionary = {"sealed": 0, "open": 0}
 var score_before_round: int = 0
 
 ## Upgrade screen options (Lexicon ids).
@@ -51,6 +54,7 @@ var lifted_from: Vector2i = Vector2i(-1, -1)
 var _round_played: Dictionary = {}
 var _bingo_this_round: bool = false
 var _boss_preview_shown: bool = false
+var _ink_skip_pending: bool = false       ## Ellipsis: the round's first spread is skipped
 
 
 func change_state(new_state: int) -> void:
@@ -105,6 +109,8 @@ func _enter_drawing() -> void:
 		run.score = roundi(run.current_target() * run.boost_pct / 100.0)
 		run.boost_pct = 0
 	board.reset(run.radius, run.boss_modifier() == GameData.Boss.RARE_TILES_LOCKED)
+	board.seed_ink(run.ink_blots())
+	_ink_skip_pending = run.has_lexicon("ellipsis")
 	hand.init_round(run.hand_size, run.bonus_redraws)
 
 	if run.is_boss() and not _boss_preview_shown:
@@ -275,15 +281,23 @@ func submit_play() -> void:
 		played.append(w.text.to_upper())
 	var placed_cells: Array[Vector2i] = board.turn_cells.duplicate()
 	board.commit_turn()
+	var spread := next_spread()
+	_ink_skip_pending = false
+	board.add_ink(spread)
 	hand.plays_remaining -= 1
 	hand.draw_to(run.hand_size)
 	selected_tile = null
-	message.emit("Played %s" % ", ".join(played), false)
+	var note := "Played %s" % ", ".join(played)
+	if not spread.is_empty():
+		note += ".  The ink spreads."
+	message.emit(note, false)
 	GameAudio.play_place(1.25)
 	board_changed.emit()
 	hand_changed.emit()
 	hud_changed.emit()
 	play_committed.emit(placed_cells)
+	if not spread.is_empty():
+		ink_spread.emit(spread)
 	if hand.plays_remaining <= 0:
 		end_round()
 
@@ -296,11 +310,51 @@ func end_round() -> void:
 	selected_tile = null
 	var outcome := evaluate_round()
 	last_result = outcome["result"]
+	last_ink_summary = ink_summary(outcome["ink"])
 	score_before_round = run.score
 	for ws: Scorer.WordScore in last_result.words:
 		run.register_scored_word(ws.text, ws.score)
 	run.score += last_result.total
 	change_state(GameData.State.SCORING)
+
+
+# ── Ink ───────────────────────────────────────────────────────────────────────
+## Cells each blot takes per spread this round (0 while Ellipsis holds the first one back).
+func ink_speed() -> int:
+	return 0 if _ink_skip_pending else run.ink_speed()
+
+
+## The cells the ink will take after the next play, with the board as it is now.
+func next_spread() -> Array[Vector2i]:
+	return board.ink_spread_plan(ink_speed())
+
+
+## The ink as it will be scored: after this play's spread if tiles are waiting to be
+## played, otherwise as it is now (ending the round doesn't spread the ink).
+## {"telegraph": next spread's cells, "projected": cells counted as ink for scoring on top
+##  of the board's ink, "blots": Board.blots(projected), "cell_blot": {cell: blot index}}
+func ink_preview() -> Dictionary:
+	var telegraph := next_spread()
+	var projected: Array[Vector2i] = []
+	if board.has_turn_tiles():
+		projected = telegraph
+	var blots := board.blots(projected)
+	var cell_blot := {}
+	for i in blots.size():
+		for c: Vector2i in blots[i]["cells"]:
+			cell_blot[c] = i
+	return {"telegraph": telegraph, "projected": projected, "blots": blots, "cell_blot": cell_blot}
+
+
+## {"sealed": n, "open": n} for an ink preview. Indelible ink never counts as sealed.
+func ink_summary(preview: Dictionary) -> Dictionary:
+	var sealed := 0
+	var total := 0
+	for b: Dictionary in preview["blots"]:
+		total += 1
+		if bool(b["sealed"]) and run.boss_modifier() != GameData.Boss.INDELIBLE:
+			sealed += 1
+	return {"sealed": sealed, "open": total - sealed}
 
 
 # ── Scoring ───────────────────────────────────────────────────────────────────
@@ -319,8 +373,10 @@ func word_counts(text: String) -> bool:
 
 
 ## Scores everything currently on the board (including unsubmitted tiles, for the live
-## preview) plus earlier-play words that were since extended.
-## Returns {"result": Scorer.Result, "invalid": Array[Word], "extended": Dictionary(key→true)}
+## preview) plus earlier-play words that were since extended, with the ink as
+## `ink_preview` projects it.
+## Returns {"result": Scorer.Result, "invalid": Array[Word], "extended": Dictionary(key→true),
+##          "ink": ink_preview()}
 func evaluate_round() -> Dictionary:
 	var board_words := board.get_all_words()
 	var valid_board: Array[Word] = []
@@ -345,8 +401,9 @@ func evaluate_round() -> Dictionary:
 			extended[key] = true
 
 	var bingo := _bingo_this_round or board.turn_cells.size() >= GameData.BINGO_TILES
-	var result := Scorer.score_words(scored, valid_board, board, run, run.boss_modifier(), bingo)
-	return {"result": result, "invalid": invalid, "extended": extended}
+	var ink := ink_preview()
+	var result := Scorer.score_words(scored, valid_board, board, run, run.boss_modifier(), bingo, ink)
+	return {"result": result, "invalid": invalid, "extended": extended, "ink": ink}
 
 
 func on_scoring_complete() -> void:

@@ -50,8 +50,9 @@ func _ready() -> void:
 	cols.add_child(center)
 	var head := UIKit.hbox(18)
 	head.add_child(UIKit.label("SCORING", "HeaderLabel", 40))
-	var sub := UIKit.label("%s  ·  target %s" % [Game.run.chapter_label(),
-		UIKit.format_number(Game.run.current_target())], "SubLabel", 20)
+	var ink := Game.last_ink_summary
+	var sub := UIKit.label("%s  ·  target %s  ·  ink: %d sealed, %d open" % [Game.run.chapter_label(),
+		UIKit.format_number(Game.run.current_target()), ink.get("sealed", 0), ink.get("open", 0)], "SubLabel", 20)
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sub)
 	head.add_child(UIKit.spacer(false))

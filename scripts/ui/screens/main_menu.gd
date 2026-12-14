@@ -386,29 +386,38 @@ const HOWTO := """[font_size=22][b]The goal[/b][/font_size]
 Each Chapter has three rounds: an [b]Exercise[/b], a [b]Test[/b] and an [b]Exam[/b]. Score at least the target in each round to move on. Clear every Chapter to win the run.
 
 [font_size=22][b]Playing words[/b][/font_size]
+• You hold 10 tiles, and one more after every Exam. The board starts at 13×13 and grows after the first two Exams.
 • Drag tiles from your hand onto the board, or click a tile and then a square.
 • One play's tiles must sit in a single row or column with no gaps. The first word must cover the centre star; later plays must connect to words already on the board.
 • Press [b]PLAY WORD[/b] (or Enter) to lock the play in. Every new word must be in the dictionary. You get 5 plays per round.
 • [b]RESHUFFLE[/b] swaps any tiles in your hand for new ones (3 per round).
 
+[font_size=22][b]Ink[/b][/font_size]
+Every round starts with blots of ink on the board, and more appear in later rounds.
+• [b]After each play, every blot creeps toward the centre[/b], always onto the open square nearest the middle. The squares it will take next show a faint stain.
+• Tiles block ink, and you can't place tiles on it. Ink that covers a bonus square ruins it.
+• A blot with nowhere left to go is [b]sealed[/b] (it gets a wax seal). Block every way in with your tiles to seal it.
+• Words touching a [b]sealed[/b] blot score [b]×2[/b]. Words touching a blot that can still spread are [b]smudged: ×½[/b].
+• The board and the score on the left always show the ink as it will be once you play the tiles you've placed, so you can try a placement before you commit.
+
 [font_size=22][b]Scoring[/b][/font_size]
 When you press [b]END ROUND[/b] (or run out of plays), every word on the board is scored:
     [b]chips × mult[/b]
 • Chips: each letter's chip value (shown on the tile), plus bonuses. [b]DL[/b] / [b]TL[/b] squares double / triple a letter.
-• Mult: starts at 1. [b]DW[/b] / [b]TW[/b] squares double / triple the whole word.
+• Mult: starts at 1. [b]DW[/b] / [b]TW[/b] squares double / triple the whole word. Then the ink: ×2 per sealed blot touched, ×½ if smudged.
 • Lexicons add chips and mult in many ways. Stack them!
 
 [font_size=22][b]Drafts, gold and the Shop[/b][/font_size]
 • Miss a target and you lose a [b]Draft[/b] and replay the round. Lose all your Drafts and the run ends.
 • Passing a round earns gold. Spend it in the Bookshop on [b]Lexicons[/b] (up to 5) and supplies, then take a free Lexicon.
-• Each Exam has a twist, such as no short words or worthless vowels. Clear an Exam and the board grows.
+• Each Exam has a twist, such as no short words, a flood of ink or ink that can't be sealed. Clear an Exam to grow your hand and the board.
 
 [font_size=22][b]Between runs[/b][/font_size]
 • Every run earns [b]Folios[/b]. Spend them in [b]The Index[/b] on permanent upgrades and Etymology (letter research).
 • Win runs to discover new tiers of Lexicons, unlock [b]Scholars[/b] (new modes) and their harder Editions.
 
 [font_size=22][b]Controls[/b][/font_size]
-Enter: play word  ·  Esc: recall tiles / cancel reshuffle  ·  Right-click a blue tile: recall it  ·  Drag tiles in your hand to reorder them.
+Enter: play word  ·  Esc: recall tiles / cancel reshuffle  ·  Right-click a blue tile: recall it  ·  Drag tiles in your hand to reorder them  ·  Hover over ink for details.
 """
 
 

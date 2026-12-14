@@ -15,6 +15,8 @@ enum Boss {
 	NO_INTERSECTIONS,    ## Intersection chip-doubling (Confluence) disabled
 	DOUBLE_REDRAW_COST,  ## Each reshuffle costs 2 charges instead of 1
 	RARE_TILES_LOCKED,   ## Rare letters (Q/Z/X/J) cannot be placed
+	FLOOD,               ## The ink spreads twice as fast
+	INDELIBLE,           ## Ink can't be sealed: every word touching ink is smudged
 }
 
 enum Cell { NONE, DOUBLE_LETTER, TRIPLE_LETTER, DOUBLE_WORD, TRIPLE_WORD }
@@ -24,8 +26,18 @@ enum ShopItem { LEXICON, LETTER_UPGRADE, EXTRA_REDRAW, SCORE_BOOST, LIFE_RESTORE
 # ── Round rules ───────────────────────────────────────────────────────────────
 const BASE_REDRAWS := 3
 const MAX_WORD_PLAYS := 5
-const MAX_HAND_SIZE := 12
+const MAX_HAND_SIZE := 14
 const BINGO_TILES := 7          ## Tiles in one play needed for the Pangram bonus
+const BAG_COPIES := 14.0        ## Bag holds round(weight × BAG_COPIES) of each letter
+
+# ── Ink ───────────────────────────────────────────────────────────────────────
+## Blots of ink start on the board each round. After every play each blot creeps
+## toward the centre; tiles block it. A blot with nowhere left to go is sealed.
+const INK_SEAL_MULT := 2.0      ## Words touching a sealed blot
+const INK_BLOTTER_MULT := 3.0   ## ...with the Blotter Lexicon
+const INK_SMUDGE_MULT := 0.5    ## Words touching a blot that can still spread
+const INK_REDACTION_CHIPS := 15 ## Redaction: chips per sealed blot, on every word
+const INK_BASE_BLOTS := [2, 3, 3]  ## Exercise, Test, Exam (more in later chapters)
 const STAGE_NAMES := ["Exercise", "Test", "Exam"]
 
 # ── Letters ───────────────────────────────────────────────────────────────────
@@ -148,30 +160,39 @@ const LEXICONS := [
 	{"id": "compendium", "name": "Compendium", "cost": 8, "tier": 3,
 		"desc": "Each word scores +10 chips per Lexicon you hold.",
 		"flavor": "The more you know, the more every word is worth."},
+	{"id": "blotter", "name": "Blotter", "cost": 6, "tier": 1,
+		"desc": "Words touching a sealed blot score ×3 Mult instead of ×2.",
+		"flavor": "It soaks up whatever the pen lets slip."},
+	{"id": "redaction", "name": "Redaction", "cost": 5, "tier": 1,
+		"desc": "Each sealed blot adds +15 chips to every word this round.",
+		"flavor": "What's blacked out still says something."},
+	{"id": "ellipsis", "name": "Ellipsis", "cost": 5, "tier": 1,
+		"desc": "The ink skips its first spread each round.",
+		"flavor": "A pause... before the stain."},
 ]
 
 # ── Blinds (Chapters × Exercise/Test/Exam) ────────────────────────────────────
 ## BLINDS[ante - 1][blind] -> {target, gold, boss, boss_desc}
 const BLINDS := [
 	[
-		{"target": 30, "gold": 3, "boss": Boss.NONE},
-		{"target": 60, "gold": 4, "boss": Boss.NONE},
-		{"target": 90, "gold": 5, "boss": Boss.NO_SHORT_WORDS},
+		{"target": 50, "gold": 3, "boss": Boss.NONE},
+		{"target": 90, "gold": 4, "boss": Boss.NONE},
+		{"target": 140, "gold": 5, "boss": Boss.NO_SHORT_WORDS},
 	],
 	[
-		{"target": 180, "gold": 4, "boss": Boss.NONE},
-		{"target": 300, "gold": 5, "boss": Boss.NONE},
-		{"target": 450, "gold": 6, "boss": Boss.VOWELS_WORTH_ZERO},
+		{"target": 250, "gold": 4, "boss": Boss.NONE},
+		{"target": 380, "gold": 5, "boss": Boss.NONE},
+		{"target": 550, "gold": 6, "boss": Boss.VOWELS_WORTH_ZERO},
 	],
 	[
-		{"target": 650, "gold": 5, "boss": Boss.NONE},
-		{"target": 950, "gold": 6, "boss": Boss.NONE},
-		{"target": 1300, "gold": 7, "boss": Boss.NO_INTERSECTIONS},
+		{"target": 750, "gold": 5, "boss": Boss.NONE},
+		{"target": 1050, "gold": 6, "boss": Boss.NONE},
+		{"target": 1400, "gold": 7, "boss": Boss.FLOOD},
 	],
 	[
-		{"target": 1800, "gold": 6, "boss": Boss.NONE},
-		{"target": 2600, "gold": 7, "boss": Boss.NONE},
-		{"target": 3600, "gold": 8, "boss": Boss.DOUBLE_REDRAW_COST},
+		{"target": 1900, "gold": 6, "boss": Boss.NONE},
+		{"target": 2700, "gold": 7, "boss": Boss.NONE},
+		{"target": 3700, "gold": 8, "boss": Boss.DOUBLE_REDRAW_COST},
 	],
 	[
 		{"target": 4800, "gold": 7, "boss": Boss.NONE},
@@ -181,7 +202,7 @@ const BLINDS := [
 	[
 		{"target": 13000, "gold": 8, "boss": Boss.NONE},
 		{"target": 19000, "gold": 9, "boss": Boss.NONE},
-		{"target": 26000, "gold": 10, "boss": Boss.NO_SHORT_WORDS},
+		{"target": 26000, "gold": 10, "boss": Boss.INDELIBLE},
 	],
 	[
 		{"target": 35000, "gold": 9, "boss": Boss.NONE},
@@ -199,8 +220,8 @@ const BLINDS := [
 const INFINITE_TARGET_GROWTH := 1.5
 ## Boss rotation used for chapters past the authored table.
 const BOSS_ROTATION := [
-	Boss.NO_SHORT_WORDS, Boss.VOWELS_WORTH_ZERO, Boss.NO_INTERSECTIONS,
-	Boss.DOUBLE_REDRAW_COST, Boss.RARE_TILES_LOCKED,
+	Boss.NO_SHORT_WORDS, Boss.VOWELS_WORTH_ZERO, Boss.FLOOD, Boss.NO_INTERSECTIONS,
+	Boss.DOUBLE_REDRAW_COST, Boss.RARE_TILES_LOCKED, Boss.INDELIBLE,
 ]
 
 const BOSS_INFO := {
@@ -215,46 +236,51 @@ const BOSS_INFO := {
 		"desc": "Each reshuffle costs 2 charges."},
 	Boss.RARE_TILES_LOCKED: {"name": "RARE TILES LOCKED",
 		"desc": "Rare letters (Q/Z/X/J) cannot be placed."},
+	Boss.FLOOD: {"name": "FLOOD",
+		"desc": "The ink spreads twice as fast."},
+	Boss.INDELIBLE: {"name": "INDELIBLE INK",
+		"desc": "Ink can't be sealed: every word touching ink is smudged."},
 }
 
 # ── Game modes & Scholar profiles ─────────────────────────────────────────────
 ## unlock_key empty = always available (shown under NEW RUN); otherwise a Scholar profile.
 ## score_multiplier divides blind targets (2.0 = half targets).
 ## board_expand_at = which Exams-cleared counts grow the open board by one ring.
+## hand_size grows by one tile with every Exam cleared (up to MAX_HAND_SIZE).
 const MODES := [
 	{"id": "standard", "name": "Standard",
 		"desc": "The full roguelike experience. 6 chapters, full economy, all Lexicon effects.",
 		"accent": Color(0.278, 0.435, 0.302),
-		"lives": 3, "gold": 0, "hand_size": 7, "radius": 4, "lexicon_slots": 5,
+		"lives": 3, "gold": 0, "hand_size": 10, "radius": 6, "lexicon_slots": 5,
 		"antes": 6, "score_multiplier": 1.0, "board_expand_at": [1, 2],
 		"no_shop": false, "no_upgrades": false, "infinite": false, "starter_lexicon": true,
 		"starting_lexicon": "", "unlock_key": "", "unlock_hint": ""},
 	{"id": "quick", "name": "Quick Run",
 		"desc": "3 chapters, ~15 minutes. Easier targets, no free Lexicon picks — buy everything from the Shop.",
 		"accent": Color(0.42, 0.439, 0.278),
-		"lives": 3, "gold": 4, "hand_size": 7, "radius": 4, "lexicon_slots": 5,
+		"lives": 3, "gold": 4, "hand_size": 10, "radius": 6, "lexicon_slots": 5,
 		"antes": 3, "score_multiplier": 2.0, "board_expand_at": [1, 2],
 		"no_shop": false, "no_upgrades": true, "infinite": false, "starter_lexicon": false,
 		"starting_lexicon": "", "unlock_key": "", "unlock_hint": ""},
 	{"id": "infinite", "name": "Infinite",
 		"desc": "There is no end. Exams escalate forever — how far can you go?",
 		"accent": Color(0.557, 0.271, 0.678),
-		"lives": 3, "gold": 0, "hand_size": 7, "radius": 4, "lexicon_slots": 5,
+		"lives": 3, "gold": 0, "hand_size": 10, "radius": 6, "lexicon_slots": 5,
 		"antes": 0, "score_multiplier": 1.0, "board_expand_at": [1, 2],
 		"no_shop": false, "no_upgrades": false, "infinite": true, "starter_lexicon": true,
 		"starting_lexicon": "", "unlock_key": "", "unlock_hint": ""},
 	{"id": "archivist", "name": "The Archivist",
 		"desc": "Begins with extra gold but can hold fewer Lexicons. Master the economy or drown in it.",
 		"accent": Color(0.502, 0.4, 0.251),
-		"lives": 3, "gold": 2, "hand_size": 7, "radius": 4, "lexicon_slots": 4,
+		"lives": 3, "gold": 2, "hand_size": 10, "radius": 6, "lexicon_slots": 4,
 		"antes": 6, "score_multiplier": 1.0, "board_expand_at": [1, 2],
 		"no_shop": false, "no_upgrades": false, "infinite": false, "starter_lexicon": true,
 		"starting_lexicon": "", "unlock_key": "archivist",
 		"unlock_hint": "Win a Standard run to unlock."},
 	{"id": "philologist", "name": "The Philologist",
-		"desc": "Starts with the Neologism Lexicon already active and a hand of 6 — breadth over depth.",
+		"desc": "Starts with the Neologism Lexicon already active and a hand of 8 — breadth over depth.",
 		"accent": Color(0.278, 0.388, 0.502),
-		"lives": 3, "gold": 0, "hand_size": 6, "radius": 4, "lexicon_slots": 5,
+		"lives": 3, "gold": 0, "hand_size": 8, "radius": 6, "lexicon_slots": 5,
 		"antes": 6, "score_multiplier": 1.0, "board_expand_at": [1, 2],
 		"no_shop": false, "no_upgrades": false, "infinite": false, "starter_lexicon": false,
 		"starting_lexicon": "neologism", "unlock_key": "philologist",
@@ -262,15 +288,15 @@ const MODES := [
 	{"id": "cryptographer", "name": "The Cryptographer",
 		"desc": "Wealthy but inflexible — no free Lexicon picks, ever. Starts with 8 gold; buy everything.",
 		"accent": Color(0.251, 0.4, 0.427),
-		"lives": 3, "gold": 8, "hand_size": 7, "radius": 4, "lexicon_slots": 5,
+		"lives": 3, "gold": 8, "hand_size": 10, "radius": 6, "lexicon_slots": 5,
 		"antes": 6, "score_multiplier": 1.0, "board_expand_at": [1, 2],
 		"no_shop": false, "no_upgrades": true, "infinite": false, "starter_lexicon": false,
 		"starting_lexicon": "", "unlock_key": "cryptographer",
 		"unlock_hint": "Win a Quick Run without losing a Draft to unlock."},
 	{"id": "etymologist", "name": "The Etymologist",
-		"desc": "Starts on a cramped 7×7 board with a hand of 9. Density is the only strategy.",
+		"desc": "Starts on a cramped 9×9 board with a hand of 13. Density is the only strategy.",
 		"accent": Color(0.435, 0.251, 0.388),
-		"lives": 3, "gold": 0, "hand_size": 9, "radius": 3, "lexicon_slots": 5,
+		"lives": 3, "gold": 0, "hand_size": 13, "radius": 4, "lexicon_slots": 5,
 		"antes": 6, "score_multiplier": 1.0, "board_expand_at": [1, 2],
 		"no_shop": false, "no_upgrades": false, "infinite": false, "starter_lexicon": true,
 		"starting_lexicon": "", "unlock_key": "etymologist",
