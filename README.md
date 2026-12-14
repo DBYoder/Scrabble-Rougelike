@@ -47,7 +47,7 @@ option back on.
 * a lost run
 * a round with all 30 Lexicons active
 * a round in every mode
-* a round with Ellipsis holding the ink back
+* the ink's timing: a spread after every other play, after every play under Flood, and Ellipsis skipping the first one
 
 ```bash
 godot --headless --path . res://tests/smoke_test.tscn
@@ -72,8 +72,8 @@ run it under `xvfb-run`. Set `SHOT_DIR` to choose the output folder.
 * You hold **10 tiles**, plus one more for every Exam you clear (up to 14).
 * **RESHUFFLE** swaps any tiles in your hand for new ones from the bag (3 per round).
 * **Ink.** Every round starts with blots of ink on the board (2 or 3, more in later chapters).
-  * After each play, every blot creeps toward the centre. It always moves onto the open square nearest the middle, one square per play (two from Chapter 4).
-  * The squares it will take next show a faint, dashed stain.
+  * Every other play, each blot creeps toward the centre. It always moves onto the open square nearest the middle: one square per spread, or two from Chapter 4.
+  * The squares it will take next show a dashed stain. The stain darkens when the spread comes after your next play, and the Ink panel counts down to it.
   * Tiles block ink, and you can't place tiles on it. Ink that covers a bonus square ruins it.
   * A blot with nowhere left to go is **sealed** and gets a wax seal.
   * Words touching a sealed blot score **×2**. Words touching a blot that can still spread are **smudged** and score **×½**.
@@ -86,7 +86,7 @@ run it under `xvfb-run`. Set `SHOT_DIR` to choose the output folder.
 * Passing a round earns gold.
   * Spend it in the **Bookshop** on Lexicons (up to 5) and supplies.
   * Then take a free Lexicon.
-* Every **Exam** has a twist: no short words, worthless vowels, a Flood (ink spreads twice as fast), Indelible ink (it can't be sealed) and more. Clearing an Exam adds a tile to your hand and, for the first two, grows the board from 13×13 to 15×15 to 17×17.
+* Every **Exam** has a twist: no short words, worthless vowels, a Flood (ink spreads after every play), Indelible ink (it can't be sealed) and more. Clearing an Exam adds a tile to your hand and, for the first two, grows the board from 13×13 to 15×15 to 17×17.
 * Runs earn **Folios**. Spend them in **The Index** on:
   * permanent upgrades
   * Etymology (letter research)

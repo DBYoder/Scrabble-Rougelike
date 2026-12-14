@@ -1,7 +1,7 @@
 ## The game loop state machine (autoload "Game"). Port of the Unity GameManager.
 ##
 ##   MAIN_MENU → [starter Lexicon pick] → DRAWING → PLACEMENT → SCORING
-##   (during PLACEMENT, the ink spreads after every play)
+##   (during PLACEMENT, the ink spreads after every other play)
 ##        → pass: SHOP → UPGRADE → next blind (DRAWING)
 ##        → fail: lose a Draft → retry the same blind, or GAME_OVER
 ##   Clearing the last Exam of the last Chapter → VICTORY
@@ -54,7 +54,7 @@ var lifted_from: Vector2i = Vector2i(-1, -1)
 var _round_played: Dictionary = {}
 var _bingo_this_round: bool = false
 var _boss_preview_shown: bool = false
-var _ink_skip_pending: bool = false       ## Ellipsis: the round's first spread is skipped
+var ink_countdown: int = 0                ## Plays until the ink next spreads (1 = after the next play)
 
 
 func change_state(new_state: int) -> void:
@@ -110,7 +110,8 @@ func _enter_drawing() -> void:
 		run.boost_pct = 0
 	board.reset(run.radius, run.boss_modifier() == GameData.Boss.RARE_TILES_LOCKED)
 	board.seed_ink(run.ink_blots())
-	_ink_skip_pending = run.has_lexicon("ellipsis")
+	# Ellipsis skips the round's first spread.
+	ink_countdown = run.ink_interval() * (2 if run.has_lexicon("ellipsis") else 1)
 	hand.init_round(run.hand_size, run.bonus_redraws)
 
 	if run.is_boss() and not _boss_preview_shown:
@@ -282,7 +283,9 @@ func submit_play() -> void:
 	var placed_cells: Array[Vector2i] = board.turn_cells.duplicate()
 	board.commit_turn()
 	var spread := next_spread()
-	_ink_skip_pending = false
+	ink_countdown -= 1
+	if ink_countdown <= 0:
+		ink_countdown = run.ink_interval()
 	board.add_ink(spread)
 	hand.plays_remaining -= 1
 	hand.draw_to(run.hand_size)
@@ -290,6 +293,10 @@ func submit_play() -> void:
 	var note := "Played %s" % ", ".join(played)
 	if not spread.is_empty():
 		note += ".  The ink spreads."
+	elif ink_countdown == 1:
+		note += ".  The ink spreads after your next play."
+	else:
+		note += ".  The ink spreads in %d plays." % ink_countdown
 	message.emit(note, false)
 	GameAudio.play_place(1.25)
 	board_changed.emit()
@@ -319,31 +326,47 @@ func end_round() -> void:
 
 
 # ── Ink ───────────────────────────────────────────────────────────────────────
-## Cells each blot takes per spread this round (0 while Ellipsis holds the first one back).
-func ink_speed() -> int:
-	return 0 if _ink_skip_pending else run.ink_speed()
+## Does the ink spread when the next play is made?
+func spreads_after_next_play() -> bool:
+	return ink_countdown <= 1
 
 
-## The cells the ink will take after the next play, with the board as it is now.
+## The cells the ink will take at its next spread (whenever that is), with the board as
+## it is now.
+func upcoming_spread() -> Array[Vector2i]:
+	return board.ink_spread_plan(run.ink_speed())
+
+
+## The cells the ink will take after the next play: none if it isn't due to spread.
 func next_spread() -> Array[Vector2i]:
-	return board.ink_spread_plan(ink_speed())
+	if not spreads_after_next_play():
+		return []
+	return upcoming_spread()
+
+
+## "every play" or "every other play", for rule text.
+func ink_cadence_text() -> String:
+	return "every play" if run.ink_interval() == 1 else "every other play"
 
 
 ## The ink as it will be scored: after this play's spread if tiles are waiting to be
-## played, otherwise as it is now (ending the round doesn't spread the ink).
-## {"telegraph": next spread's cells, "projected": cells counted as ink for scoring on top
-##  of the board's ink, "blots": Board.blots(projected), "cell_blot": {cell: blot index}}
+## played and the ink is due, otherwise as it is now (ending the round doesn't spread it).
+## {"telegraph": next spread's cells, "imminent": true if that spread follows the next
+##  play, "projected": cells counted as ink for scoring on top of the board's ink,
+##  "blots": Board.blots(projected), "cell_blot": {cell: blot index}}
 func ink_preview() -> Dictionary:
-	var telegraph := next_spread()
+	var telegraph := upcoming_spread()
+	var imminent := spreads_after_next_play()
 	var projected: Array[Vector2i] = []
-	if board.has_turn_tiles():
+	if board.has_turn_tiles() and imminent:
 		projected = telegraph
 	var blots := board.blots(projected)
 	var cell_blot := {}
 	for i in blots.size():
 		for c: Vector2i in blots[i]["cells"]:
 			cell_blot[c] = i
-	return {"telegraph": telegraph, "projected": projected, "blots": blots, "cell_blot": cell_blot}
+	return {"telegraph": telegraph, "imminent": imminent, "projected": projected,
+		"blots": blots, "cell_blot": cell_blot}
 
 
 ## {"sealed": n, "open": n} for an ink preview. Indelible ink never counts as sealed.

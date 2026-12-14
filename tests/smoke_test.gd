@@ -38,8 +38,8 @@ func _run() -> void:
 	await _all_lexicons_score()
 	print("- one round in every mode")
 	await _play_every_mode()
-	print("- Ellipsis holds the ink back")
-	await _ellipsis_round()
+	print("- ink cadence: every other play, Ellipsis, Flood")
+	await _ink_cadence()
 
 	Game.quit_to_menu()
 	await _frames(3)
@@ -94,18 +94,21 @@ func _modal_count() -> int:
 
 
 ## Finds a dictionary word (2-5 letters) that can be spelled from the hand.
-func _find_word(tiles: Array[Tile]) -> Array[Tile]:
+## Tiles from `tiles` that spell a word after `prefix` (a letter already on the board).
+func _find_word(tiles: Array[Tile], prefix: String = "") -> Array[Tile]:
 	var best: Array[Tile] = []
 	for length in [5, 4, 3, 2]:
-		var result := _search(tiles, [], length)
+		if length <= prefix.length():
+			continue
+		var result := _search(tiles, [], length - prefix.length(), prefix)
 		if not result.is_empty():
 			return result
 	return best
 
 
-func _search(pool: Array[Tile], picked: Array[Tile], length: int) -> Array[Tile]:
+func _search(pool: Array[Tile], picked: Array[Tile], length: int, prefix: String = "") -> Array[Tile]:
 	if picked.size() == length:
-		var w := ""
+		var w := prefix
 		for t in picked:
 			w += t.letter
 		if WordList.is_valid(w) and not (Game.board.rare_locked and _has_rare(w)):
@@ -120,7 +123,7 @@ func _search(pool: Array[Tile], picked: Array[Tile], length: int) -> Array[Tile]
 		rest.erase(t)
 		var next: Array[Tile] = picked.duplicate()
 		next.append(t)
-		var r := _search(rest, next, length)
+		var r := _search(rest, next, length, prefix)
 		if not r.is_empty():
 			return r
 	return []
@@ -133,25 +136,34 @@ func _has_rare(w: String) -> bool:
 	return false
 
 
-## Places a word from the hand through the centre (first play) or crossing nothing
-## (later plays are placed below the first word, touching it), and submits it.
+## Places a word from the hand through the centre (first play), or (later plays) a word
+## down from a letter of the centre row that starts with that letter, and submits it.
 func _play_a_word() -> bool:
-	var word := _find_word(Game.hand.tiles)
-	if word.is_empty():
-		return false
+	var word: Array[Tile] = []
 	var start := Vector2i(Board.CENTER.x - 1, Board.CENTER.y)
 	if Game.board.has_committed_tiles():
-		# Hang the new word down from the first committed tile in the centre row.
+		var down := Vector2i(0, 1)
 		for x in range(Board.CENTER.x - 4, Board.CENTER.x + 5):
 			var p := Vector2i(x, Board.CENTER.y)
-			if Game.board.is_occupied(p) and not Game.board.is_occupied(p + Vector2i(0, 1)):
-				start = p + Vector2i(0, 1)
+			var tile := Game.board.get_tile(p)
+			if tile == null or Game.board.is_occupied(p + down) or Game.board.is_occupied(p - down) \
+					or Game.board.is_occupied(p + down + Vector2i.LEFT) \
+					or Game.board.is_occupied(p + down + Vector2i.RIGHT):
+				continue
+			word = _find_word(Game.hand.tiles, tile.letter)
+			if not word.is_empty():
+				start = p + down
 				break
+		if word.is_empty():
+			return false
 		for i in word.size():
 			if not Game.place_from_hand(word[i], start + Vector2i(0, i)):
 				Game.recall_all()
 				return false
 	else:
+		word = _find_word(Game.hand.tiles)
+		if word.is_empty():
+			return false
 		for i in word.size():
 			if not Game.place_from_hand(word[i], start + Vector2i(i, 0)):
 				Game.recall_all()
@@ -381,19 +393,63 @@ func _ink_of(b: Board) -> Dictionary:
 	return {"blots": blots, "cell_blot": cell_blot}
 
 
-func _ellipsis_round() -> void:
+## The ink spreads after every other play; Ellipsis skips the first spread; Flood
+## spreads it after every play.
+func _ink_cadence() -> void:
+	var rs := RunState.new()
+	rs.ante = 3
+	rs.blind = 2
+	_check(rs.boss_modifier() == GameData.Boss.FLOOD and rs.ink_interval() == 1,
+		"Flood: the ink spreads after every play")
+	rs.blind = 0
+	_check(rs.ink_interval() == 2, "the ink normally spreads every other play")
+
+	# A plain round: nothing after the first play, a spread after the second.
+	await _start_cadence_round(false)
+	_check(Game.ink_countdown == 2 and Game.next_spread().is_empty(), "the ink waits for the second play")
+	_check(not Game.upcoming_spread().is_empty(), "the stains show the coming spread")
+	_check(not bool(Game.ink_preview()["imminent"]), "the stains are faint while the spread is a play away")
+	var before := Game.board.ink_cells().size()
+	_check(await _play_a_word(), "cadence: first word")
+	_check(Game.board.ink_cells().size() == before, "the first play doesn't spread the ink")
+	_check(Game.spreads_after_next_play() and not Game.next_spread().is_empty(),
+		"the ink is due after the second play")
+	_check(bool(Game.ink_preview()["imminent"]), "the stains darken when the spread is due")
+	var due := Game.next_spread().size()
+	_check(await _play_a_word(), "cadence: second word")
+	_check(Game.board.ink_cells().size() == before + due, "the second play spreads the ink")
+	_check(Game.ink_countdown == 2, "the countdown restarts after a spread")
+	await _end_cadence_round()
+
+	# Ellipsis: the first spread (after play 2) is skipped, so the ink waits for play 4.
+	await _start_cadence_round(true)
+	_check(Game.ink_countdown == 4, "Ellipsis: the ink waits for the fourth play")
+	before = Game.board.ink_cells().size()
+	_check(await _play_a_word(), "Ellipsis round: first word")
+	_check(await _play_a_word(), "Ellipsis round: second word")
+	_check(Game.board.ink_cells().size() == before, "Ellipsis: no spread in the first two plays")
+	_check(Game.ink_countdown == 2, "Ellipsis: two plays to go")
+	await _end_cadence_round()
+
+
+## Starts a Standard run with two blots placed away from where `_play_a_word` writes.
+func _start_cadence_round(ellipsis: bool) -> void:
 	Game.start_run("standard")
 	await _frames(2)
-	Game.run.add_lexicon("ellipsis")
-	var pick := Game.upgrade_options[0] if Game.upgrade_options[0] != "ellipsis" else Game.upgrade_options[1]
+	if ellipsis:
+		Game.run.add_lexicon("ellipsis")
+	var pick: String = Game.upgrade_options[0]
+	if pick == "ellipsis":
+		pick = Game.upgrade_options[1]
 	Game.choose_upgrade(pick)
 	await _frames(2)
-	_check(Game.ink_speed() == 0 and Game.next_spread().is_empty(), "Ellipsis: no spread before the first play")
-	var before := Game.board.ink_cells().size()
-	var played := await _play_a_word()
-	_check(played, "Ellipsis round: first word")
-	_check(Game.board.ink_cells().size() == before, "Ellipsis: the first play doesn't spread the ink")
-	_check(Game.ink_speed() == 1, "Ellipsis: the ink moves after that")
+	Game.board.clear_ink()
+	for off: Vector2i in [Vector2i(6, -3), Vector2i(-6, -3)]:
+		Game.board.set_ink(Board.CENTER + off)
+	Game.board_changed.emit()
+
+
+func _end_cadence_round() -> void:
 	Game.end_round()
 	await _finish_scoring()
 	Game.quit_to_menu()

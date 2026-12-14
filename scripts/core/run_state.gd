@@ -192,12 +192,14 @@ func ink_blots() -> int:
 	return mini(n, 8)
 
 
-## Cells each blot creeps per spread: 1, or 2 from Chapter 4. The Flood Exam doubles it.
+## Cells each blot creeps per spread: 1, or 2 from Chapter 4.
 func ink_speed() -> int:
-	var speed := 1 if ante < 4 else 2
-	if boss_modifier() == GameData.Boss.FLOOD:
-		speed *= 2
-	return speed
+	return 1 if ante < 4 else 2
+
+
+## Plays between spreads: every other play, or every play under the Flood Exam.
+func ink_interval() -> int:
+	return 1 if boss_modifier() == GameData.Boss.FLOOD else GameData.INK_SPREAD_EVERY
 
 
 # ── Lives & gold ──────────────────────────────────────────────────────────────

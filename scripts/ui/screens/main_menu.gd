@@ -394,11 +394,12 @@ Each Chapter has three rounds: an [b]Exercise[/b], a [b]Test[/b] and an [b]Exam[
 
 [font_size=22][b]Ink[/b][/font_size]
 Every round starts with blots of ink on the board, and more appear in later rounds.
-• [b]After each play, every blot creeps toward the centre[/b], always onto the open square nearest the middle. The squares it will take next show a faint stain.
+• [b]Every other play, each blot creeps toward the centre[/b], always onto the open square nearest the middle. The squares it will take next show a stain, which darkens when the spread comes after your next play. The Ink panel counts down to the next spread.
 • Tiles block ink, and you can't place tiles on it. Ink that covers a bonus square ruins it.
 • A blot with nowhere left to go is [b]sealed[/b] (it gets a wax seal). Block every way in with your tiles to seal it.
 • Words touching a [b]sealed[/b] blot score [b]×2[/b]. Words touching a blot that can still spread are [b]smudged: ×½[/b].
 • The board and the score on the left always show the ink as it will be once you play the tiles you've placed, so you can try a placement before you commit.
+• Playing a word between spreads is your chance to wall a blot in before it moves.
 
 [font_size=22][b]Scoring[/b][/font_size]
 When you press [b]END ROUND[/b] (or run out of plays), every word on the board is scored:

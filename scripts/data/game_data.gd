@@ -15,7 +15,7 @@ enum Boss {
 	NO_INTERSECTIONS,    ## Intersection chip-doubling (Confluence) disabled
 	DOUBLE_REDRAW_COST,  ## Each reshuffle costs 2 charges instead of 1
 	RARE_TILES_LOCKED,   ## Rare letters (Q/Z/X/J) cannot be placed
-	FLOOD,               ## The ink spreads twice as fast
+	FLOOD,               ## The ink spreads after every play
 	INDELIBLE,           ## Ink can't be sealed: every word touching ink is smudged
 }
 
@@ -31,8 +31,9 @@ const BINGO_TILES := 7          ## Tiles in one play needed for the Pangram bonu
 const BAG_COPIES := 14.0        ## Bag holds round(weight × BAG_COPIES) of each letter
 
 # ── Ink ───────────────────────────────────────────────────────────────────────
-## Blots of ink start on the board each round. After every play each blot creeps
+## Blots of ink start on the board each round. Every other play each blot creeps
 ## toward the centre; tiles block it. A blot with nowhere left to go is sealed.
+const INK_SPREAD_EVERY := 2     ## Plays between spreads (1 under the Flood Exam)
 const INK_SEAL_MULT := 2.0      ## Words touching a sealed blot
 const INK_BLOTTER_MULT := 3.0   ## ...with the Blotter Lexicon
 const INK_SMUDGE_MULT := 0.5    ## Words touching a blot that can still spread
@@ -237,7 +238,7 @@ const BOSS_INFO := {
 	Boss.RARE_TILES_LOCKED: {"name": "RARE TILES LOCKED",
 		"desc": "Rare letters (Q/Z/X/J) cannot be placed."},
 	Boss.FLOOD: {"name": "FLOOD",
-		"desc": "The ink spreads twice as fast."},
+		"desc": "The ink spreads after every play, not every other play."},
 	Boss.INDELIBLE: {"name": "INDELIBLE INK",
 		"desc": "Ink can't be sealed: every word touching ink is smudged."},
 }

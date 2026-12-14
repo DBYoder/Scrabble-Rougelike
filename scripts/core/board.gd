@@ -2,9 +2,9 @@
 ## The open play area starts as a square of `radius` cells around the centre and grows
 ## as Exams are cleared. Coordinates: x = column (left→right), y = row (top→bottom).
 ##
-## Ink: blots of ink sit on some cells. Tiles can't go on ink. After each play every blot
-## creeps toward the centre (see `ink_spread_plan`); tiles block it. A blot with no open
-## cell left to creep into is sealed.
+## Ink: blots of ink sit on some cells. Tiles can't go on ink. When the ink spreads (Game
+## decides when), every blot creeps toward the centre (see `ink_spread_plan`); tiles
+## block it. A blot with no open cell left to creep into is sealed.
 class_name Board
 extends RefCounted
 

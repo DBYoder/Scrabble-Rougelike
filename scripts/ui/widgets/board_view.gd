@@ -16,7 +16,7 @@ const GAP := 4.0
 
 var _invalid: Dictionary = {}           ## turn cells that belong to a non-word
 var _ink: Dictionary = {}               ## Game.ink_preview()
-var _telegraph: Dictionary = {}         ## cell -> true: ink arrives after the next play
+var _telegraph: Dictionary = {}         ## cell -> true: ink arrives at its next spread
 var _flash_cells: Array[Vector2i] = []
 var _flash_alpha: float = 0.0
 var _pulse_cells: Array[Vector2i] = []
@@ -248,10 +248,12 @@ func _draw_ink_cell(p: Vector2i, r: Rect2, radius: int) -> void:
 	draw_circle(c + Vector2(-0.05, -0.27) * w, w * 0.04, Color(1, 1, 1, 0.08))
 
 
-## Where the ink will spread after the next play: a faint stain with a dashed rim.
+## Where the ink will spread next: a stain with a dashed rim. Fainter while the spread
+## is more than one play away.
 func _draw_stain(p: Vector2i, r: Rect2, radius: int) -> void:
-	UIKit.box(Color(UIKit.INK, 0.42), radius).draw(get_canvas_item(), r)
-	var rim := Color(UIKit.INK, 0.9)
+	var k := 1.0 if bool(_ink.get("imminent", true)) else 0.5
+	UIKit.box(Color(UIKit.INK, 0.42 * k), radius).draw(get_canvas_item(), r)
+	var rim := Color(UIKit.INK, 0.9 * k)
 	var a := r.grow(-2.0)
 	var dash := maxf(3.0, r.size.x * 0.12)
 	draw_dashed_line(a.position, Vector2(a.end.x, a.position.y), rim, 2.0, dash)
@@ -260,7 +262,7 @@ func _draw_stain(p: Vector2i, r: Rect2, radius: int) -> void:
 	draw_dashed_line(Vector2(a.position.x, a.end.y), a.position, rim, 2.0, dash)
 	var h := hash(p)
 	var drop := r.get_center() + Vector2(float(h & 7) - 3.5, float((h >> 3) & 7) - 3.5) * r.size.x * 0.03
-	draw_circle(drop, r.size.x * 0.12, Color(UIKit.INK, 0.75))
+	draw_circle(drop, r.size.x * 0.12, Color(UIKit.INK, 0.75 * k))
 
 
 ## Marks on a tile's sides that touch ink: a dark smear (open blot) or wax dot (sealed).
@@ -334,12 +336,14 @@ func _get_tooltip(at_position: Vector2) -> String:
 			return "Sealed blot: it can't spread any further.\nWords touching it score ×%s." % \
 				Scorer.fmt_factor(GameData.INK_BLOTTER_MULT if Game.run.has_lexicon("blotter") else GameData.INK_SEAL_MULT)
 		var exits: int = (blot.get("exits", []) as Array).size()
-		return "Open blot: it creeps toward the centre after every play (%d way%s in).\n" % [
-			exits, "" if exits == 1 else "s"] + \
+		return "Open blot: it creeps toward the centre %s (%d way%s in).\n" % [
+			Game.ink_cadence_text(), exits, "" if exits == 1 else "s"] + \
 			"Block every way in with tiles to seal it. Until then, words touching it score ×%s." % \
 			Scorer.fmt_factor(GameData.INK_SMUDGE_MULT)
 	if _telegraph.has(c) and not Game.board.is_occupied(c):
-		return "The ink spreads here after your next play.\nPut a tile here to block it."
+		var when := "after your next play" if Game.spreads_after_next_play() else \
+			"after %d more plays" % Game.ink_countdown
+		return "The ink spreads here %s.\nPut a tile here to block it." % when
 	return ""
 
 

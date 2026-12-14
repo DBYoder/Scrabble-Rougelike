@@ -269,11 +269,12 @@ func _update() -> void:
 
 
 func _update_ink(ink: Dictionary) -> void:
-	var speed := Game.ink_speed()
-	if speed == 0:
-		_ink_speed_label.text = "Held back until after your first play"
+	var due := Game.spreads_after_next_play()
+	if due:
+		_ink_speed_label.text = "Spreads after your next play"
 	else:
-		_ink_speed_label.text = "Spreads %d square%s per blot after each play" % [speed, "" if speed == 1 else "s"]
+		_ink_speed_label.text = "Spreads after %d more plays" % Game.ink_countdown
+	_ink_speed_label.add_theme_color_override("font_color", UIKit.ORANGE if due else UIKit.TEXT)
 	var summary := Game.ink_summary(ink)
 	var indelible := Game.run.boss_modifier() == GameData.Boss.INDELIBLE
 	if indelible:
@@ -284,8 +285,10 @@ func _update_ink(ink: Dictionary) -> void:
 	_ink_count_label.text = "[color=#%s]Sealed %d[/color]   ·   [color=#%s]Open %d[/color]" % [
 		UIKit.PASS.to_html(false), summary["sealed"], UIKit.FAIL.to_html(false), summary["open"]]
 	var seal := Scorer.fmt_factor(GameData.INK_BLOTTER_MULT if Game.run.has_lexicon("blotter") else GameData.INK_SEAL_MULT)
-	_ink_rule_label.text = "Ink creeps toward the centre; tiles block it. Wall a blot in to seal it. " + \
-		"Words touching sealed ink score ×%s, open ink ×½." % seal
+	var speed := Game.run.ink_speed()
+	_ink_rule_label.text = ("Each blot creeps %d square%s toward the centre %s; tiles block it. " % [
+		speed, "" if speed == 1 else "s", Game.ink_cadence_text()]) + \
+		"Wall a blot in to seal it. Words touching sealed ink score ×%s, open ink ×½." % seal
 
 
 func _refresh_lexicons() -> void:

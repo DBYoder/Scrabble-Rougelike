@@ -94,7 +94,9 @@ func _run() -> void:
 	Game.board_changed.emit()
 	_set_hand("crownedlai")
 	_place_word("crown", c + Vector2i(-2, 0), true)
-	Game.submit_play()
+	Game.ink_countdown = 1   # spread after CROWN, and again after the next play (the
+	Game.submit_play()       # ink normally waits two plays)
+	Game.ink_countdown = 1
 	_set_hand("aeidtsqlop")
 	await get_tree().process_frame
 	_place_word("ide", c + Vector2i(-1, 1), false)  # hangs off the R of CROWN: RIDE
@@ -130,4 +132,9 @@ func _run() -> void:
 	s2.call("_on_continue")
 	await _shot("11_game_over", 40)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://screenshot_progress.json"))
+	# Stop playback so streams are released before exit (keeps the log free of leak warnings).
+	for player in GameAudio.find_children("*", "AudioStreamPlayer", true, false):
+		(player as AudioStreamPlayer).stop()
+		(player as AudioStreamPlayer).stream = null
+	await get_tree().create_timer(0.3).timeout
 	get_tree().quit()
