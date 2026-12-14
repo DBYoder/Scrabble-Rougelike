@@ -335,9 +335,9 @@ func _preview_bbcode(outcome: Dictionary) -> String:
 		lines.append("[color=#%s]%s[/color]  [color=#%s]%s[/color]" % [fail_hex, w.text.to_upper(), muted_hex, reason])
 	if lines.is_empty():
 		return "[color=#%s]Place tiles to see how the round will score. Words are scored when the round ends, chips × mult.[/color]" % muted_hex
-	lines.append("")
-	lines.append("[b]Round total: [color=#%s]%s[/color][/b]" % [gold_hex, UIKit.format_number(result.total)])
-	return "\n".join(lines)
+	# The total goes first: a bigger board means a longer word list, and the list scrolls.
+	var total := "[b]Round total: [color=#%s]%s[/color][/b]\n" % [gold_hex, UIKit.format_number(result.total)]
+	return total + "\n".join(lines)
 
 
 ## Game messages ("Played CAT", "Not in the dictionary: ...") replace the hint for a moment.
