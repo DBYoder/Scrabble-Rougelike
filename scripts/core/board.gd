@@ -363,7 +363,7 @@ func check_turn_shape() -> String:
 
 	if not has_committed_tiles():
 		if not turn_cells.has(CENTER):
-			return "The first word must cover the centre star."
+			return "The first word must cover the center star."
 		return ""
 
 	for c: Vector2i in turn_cells:

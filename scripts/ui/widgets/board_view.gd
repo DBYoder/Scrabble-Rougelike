@@ -360,7 +360,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 			return "Sealed blot: it can't spread any further.\nWords touching it score ×%s." % \
 				Scorer.fmt_factor(GameData.INK_BLOTTER_MULT if Game.run.has_lexicon("blotter") else GameData.INK_SEAL_MULT)
 		var exits: int = (blot.get("exits", []) as Array).size()
-		return "Open blot: it creeps toward the centre %s (%d way%s in).\n" % [
+		return "Open blot: it creeps toward the center %s (%d way%s in).\n" % [
 			Game.ink_cadence_text(), exits, "" if exits == 1 else "s"] + \
 			"Block every way in with tiles to seal it. Until then, words touching it score ×%s." % \
 			Scorer.fmt_factor(GameData.INK_SMUDGE_MULT)

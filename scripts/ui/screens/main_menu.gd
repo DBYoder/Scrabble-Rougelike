@@ -425,13 +425,13 @@ Each Chapter has three rounds: an [b]Exercise[/b], a [b]Test[/b] and an [b]Exam[
 [font_size=22][b]Playing words[/b][/font_size]
 • You hold 10 tiles, and one more after every Exam. The board starts at 13×13 and grows after the first two Exams.
 • Drag tiles from your hand onto the board, or click a tile and then a square.
-• One play's tiles must sit in a single row or column with no gaps. The first word must cover the centre star; later plays must connect to words already on the board.
+• One play's tiles must sit in a single row or column with no gaps. The first word must cover the center star; later plays must connect to words already on the board.
 • Press [b]PLAY WORD[/b] (or Enter) to lock the play in. Every new word must be in the dictionary. You get 5 plays per round.
 • [b]RESHUFFLE[/b] swaps any tiles in your hand for new ones (3 per round).
 
 [font_size=22][b]Ink[/b][/font_size]
 Every round starts with blots of ink on the board, and more appear in later rounds.
-• [b]Every other play, each blot creeps toward the centre[/b], always onto the open square nearest the middle. The squares it will take next show a stain, which darkens when the spread comes after your next play. The Ink panel counts down to the next spread.
+• [b]Every other play, each blot creeps toward the center[/b], always onto the open square nearest the middle. The squares it will take next show a stain, which darkens when the spread comes after your next play. The Ink panel counts down to the next spread.
 • Tiles block ink, and you can't place tiles on it. Ink that covers a bonus square ruins it.
 • A blot with nowhere left to go is [b]sealed[/b] (it gets a wax seal). Block every way in with your tiles to seal it.
 • Words touching a [b]sealed[/b] blot score [b]×2[/b]. Words touching a blot that can still spread are [b]smudged: ×½[/b].

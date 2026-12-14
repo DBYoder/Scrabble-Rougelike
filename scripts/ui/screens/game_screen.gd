@@ -344,7 +344,7 @@ func _update_ink(ink: Dictionary) -> void:
 	var when := "after your next play" if due else "after %d more plays" % Game.ink_countdown
 	var lines := PackedStringArray()
 	lines.append("The ink spreads %s." % when)
-	lines.append("Each blot creeps %d square%s toward the centre %s. Tiles block it." % [
+	lines.append("Each blot creeps %d square%s toward the center %s. Tiles block it." % [
 		speed, "" if speed == 1 else "s", Game.ink_cadence_text()])
 	if indelible:
 		lines.append("Indelible: ink can't be sealed. Words touching it score ×½.")

@@ -81,13 +81,13 @@ a fixed hand and board.
 * Each **Chapter** has three rounds: an **Exercise**, a **Test** and an **Exam**. Reach the target score to move on.
 * Drag tiles from your hand onto the board, or click a tile and then a square.
   * One play's tiles must sit in a single row or column with no gaps.
-  * The first word must cover the centre star.
+  * The first word must cover the center star.
   * Later plays must connect to the words already on the board.
 * **PLAY WORD** locks a play in. Every new word must be in the dictionary, and you get 5 plays per round.
 * You hold **10 tiles**, plus one more for every Exam you clear (up to 14).
 * **RESHUFFLE** swaps any tiles in your hand for new ones from the bag (3 per round).
 * **Ink.** Every round starts with blots of ink on the board (2 or 3, more in later chapters).
-  * Every other play, each blot creeps toward the centre. It always moves onto the open square nearest the middle: one square per spread, or two from Chapter 4.
+  * Every other play, each blot creeps toward the center. It always moves onto the open square nearest the middle: one square per spread, or two from Chapter 4.
   * The squares it will take next show a dashed stain. The stain darkens when the spread comes after your next play, and the Ink panel counts down to it.
   * Tiles block ink, and you can't place tiles on it. Ink that covers a bonus square ruins it.
   * A blot with nowhere left to go is **sealed** and gets a wax seal.
