@@ -1,41 +1,26 @@
-# Unity generated
-[Ll]ibrary/
-[Tt]emp/
-[Oo]bj/
-[Bb]uild/
-[Bb]uilds/
-[Ll]ogs/
-[Uu]ser[Ss]ettings/
+# Godot 4+ specific ignores
+.godot/
+/android/
 
-# Unity asset meta files for ignored assets
-*.pidb.meta
-*.pdb.meta
-*.mdb.meta
+# Godot-specific ignores
+*.translation
+export_credentials.cfg
 
-# Unity3D generated meta files
-*.pidb
-*.pdb
-*.mdb
+# Builds
+build/
+*.exe
+*.pck
+*.x86_64
+*.zip
 
-# Visual Studio / Rider
-.vs/
-.idea/
-*.csproj
-*.sln
-*.suo
-*.user
-*.userprefs
-*.unityproj
+# Imported translations (automatically generated from CSV files)
+*.translation
+
+# Mono-specific ignores
+.mono/
+data_*/
+mono_crash.*.json
 
 # OS generated
 .DS_Store
 Thumbs.db
-
-# Builds
-*.apk
-*.aab
-*.unitypackage
-*.app
-
-# Crash logs
-crashlytics-build.properties
